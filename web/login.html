@@ -9,11 +9,11 @@
 <ul class="ticks" style="color:#dbeafe"><li style="color:#dbeafe">GREEN batches waiting for signature</li><li style="color:#dbeafe">AMBER reviews never auto-approve</li><li style="color:#dbeafe">Every receipt hash-chained</li></ul></div>
 <div class="authform"><div class="inner">
 <div class="eyebrow dark">Sign in</div><h2>Open your dashboard</h2>
-<form id="loginForm">
+<form id="loginForm" novalidate>
 <div class="field"><label>Email</label><input name="email" type="email" placeholder="you@example.com" autocomplete="email"></div>
 <div class="field"><label>Password</label><input name="password" type="password" placeholder="••••••••" autocomplete="current-password"></div>
 <button class="btn" style="width:100%" type="submit">Sign in (simulated)</button>
-<div class="result" id="loginResult"></div></form>
+<div class="result" id="loginResult" role="alert" aria-live="polite"></div></form>
 <button class="btn ghost" id="demoLogin" style="width:100%;margin-top:12px">Continue as demo user</button>
 <p class="hint" style="text-align:center;margin-top:18px">New here? <a href="signup.html" style="color:var(--blue);font-weight:800">Create a simulated account</a> · <a href="index.html" style="color:var(--blue);font-weight:800">Back to site</a></p>
 </div></div></div>

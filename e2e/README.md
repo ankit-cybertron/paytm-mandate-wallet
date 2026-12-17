@@ -17,3 +17,18 @@ served page raise a warning, not a failure. Exit 0 = pass, 1 = failure.
 
 Env: `BASE_URL`, `SMOKE_PATH` (default `/`), `SMOKE_SKIP_API`,
 `SMOKE_HOUSEHOLD` (default `demo`), `SMOKE_TIMEOUT_MS` (default 10000).
+
+
+## Browser pipeline
+
+`browser-pipeline.mjs` drives headless Chromium over CDP (no npm deps; uses a
+Playwright-cache Chromium or `CHROME_BIN`). It creates one unique simulated
+identity and checks auth guard, signup errors, email fallback, KYC, mandate
+gating/signing, merchant early-release/totals, settings validation,
+notifications, banner/stats and phone-width overflow:
+
+```bash
+PORT=8787 node worker/dev-server.mjs &
+BASE_URL=http://127.0.0.1:8787 node e2e/browser-pipeline.mjs
+BASE_URL=https://paytm-mandate-wallet.ankit-cybertron.workers.dev node e2e/browser-pipeline.mjs
+```

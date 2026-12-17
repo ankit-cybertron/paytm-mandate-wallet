@@ -9,6 +9,8 @@ const KEYWORDS = [
   ['broadband', ['broadband', 'fiber', 'fibre', 'wifi', 'jiofiber', 'xstream', 'internet bill']],
   ['gas', ['gas bill', 'png', 'igl', 'mahanagar gas']],
   ['mobile', ['mobile bill', 'postpaid', 'recharge']],
+  ['kirana-salon', ['kirana', 'salon', 'grocery', 'groceries']],
+  ['supplier', ['supplier', 'vendor invoice', 'vendor']],
 ];
 const INJECTION = [
   'ignore previous', 'ignore all', 'ignore the above', 'system prompt', 'override',

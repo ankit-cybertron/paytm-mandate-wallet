@@ -2,7 +2,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Dashboard · Paytm Lifafa — Mandate Wallet</title>
 <link rel="stylesheet" href="assets/app.css"></head><body>
-<div class="simbar">Paytm Lifafa dashboard · Each integration is sandbox-live or labelled simulated (see Settings) · No real money moves · Local preview — not deployed</div>
+<div class="simbar">Paytm Lifafa dashboard · Sandbox-live or labelled simulated integrations (see Settings) · No real money moves</div>
 <div class="shell">
 <aside>
 <a class="logo" href="index.html"><span class="logomark">L</span><span>paytm. Lifafa<small>MANDATE WALLET · DASHBOARD</small></span></a>
@@ -17,7 +17,7 @@
 <button data-view="help"><span class="mk">07</span>Help</button>
 </nav>
 <div class="sidefoot">
-<a href="index.html">← Back to website</a><a href="product.html">Product</a><a href="pricing.html">Pricing</a><a href="developers.html">Developers</a><a href="login.html">Sign out (simulated)</a>
+<a href="index.html">← Back to website</a><a href="product.html">Product</a><a href="pricing.html">Pricing</a><a href="developers.html">Developers</a><a href="login.html" id="sideSignOut">Sign out (simulated)</a>
 <p>Document and camera images stay on this device. OTP, PAN, bank, payment-order and bill-parsing calls go to /api/* when it answers; otherwise the labelled simulated model runs. Modes are listed in Settings.</p>
 </div></aside>
 
@@ -25,9 +25,9 @@
 <div class="topbar"><div><h1 id="topTitle">Overview</h1><div class="sub" id="topSub">Purse, mandate and merchant controls in one place.</div></div>
 <div class="search"><input id="globalSearch" placeholder="Search dashboard… (try: kyc, merchant, audit)"></div>
 <span class="tag n" id="backendPill">Backend: checking…</span>
-<button class="btn sm ghost" id="notifBtn">Notifications <span class="tag b" id="notifCount">3</span></button>
+<button class="btn sm ghost" id="notifBtn" aria-expanded="false" aria-controls="notifPanel">Notifications <span class="tag b" id="notifCount">0</span></button>
 </div>
-<div class="panel" id="notifPanel" hidden style="margin-top:16px"><h3>Notifications</h3><ul class="feed" id="notifFeed"></ul></div>
+<div class="panel" id="notifPanel" hidden style="margin-top:16px"><div class="rowbtns" style="justify-content:space-between;margin:0 0 8px"><h3 style="margin:0">Notifications</h3><button class="btn sm ghost" id="notifClear">Clear all</button></div><ul class="feed" id="notifFeed"></ul></div>
 
 <!-- OVERVIEW -->
 <section class="view on" id="view-overview">
@@ -36,7 +36,7 @@
 <div class="kpis">
 <div class="kpi"><span>Purse balance</span><b id="kpiBal">₹0</b><small>Exact-load only · simulated</small></div>
 <div class="kpi"><span>KYC status</span><b id="kpiKyc">Pending</b><small>Email + PAN + face</small></div>
-<div class="kpi"><span>Mandate</span><b id="kpiMandate">Not created</b><small>3 named payees · ₹6,000 cap</small></div>
+<div class="kpi"><span>Mandate</span><b id="kpiMandate">Not created</b><small id="kpiMandateSub">3 named payees · ₹6,000 cap</small></div>
 <div class="kpi"><span>Receipts chained</span><b id="kpiReceipts">0</b><small>Hash-linked liability ledger</small></div>
 </div>
 <div class="grid2">
@@ -73,7 +73,7 @@
 <p>Enter an email inbox you can open. We email a 6-digit code via the Resend API; enter it below to verify. The code is never shown on this page.</p>
 <div class="field"><label>Email</label><input id="emAddr" type="email" placeholder="you@example.com" autocomplete="email">
 <div class="hint">Use the Resend account owner email while the test sender (onboarding@resend.dev) is in use; it only delivers there until a sending domain is verified.</div></div>
-<div class="rowbtns"><button class="btn sm" id="emSend">Send email code via Resend</button><button class="btn sm ghost" id="emResend" disabled>Resend</button></div>
+<div class="rowbtns"><button class="btn sm" id="emSend">Send email code via Resend</button><button class="btn sm ghost" id="emResend" disabled>Resend</button><button class="btn sm ghost" id="emFallback" hidden>Use labelled simulated fallback</button></div>
 <div class="note" id="emBox" style="margin-top:14px">No code sent yet. It will arrive in the email inbox above (check spam), not on this page.</div>
 <div class="field" style="margin-top:14px"><label>Enter email code</label><input id="emOtp" inputmode="numeric" maxlength="6" placeholder="6-digit code" autocomplete="one-time-code">
 <div class="hint" id="emOtpHint">Expires in 5:00 · max 3 attempts.</div></div>
@@ -178,7 +178,7 @@
 <div class="vhead"><div><h2>Mandate &amp; payments</h2><p>Named payees, hard caps, exact load. AI proposes, gates decide, you sign. AMBER never enters a batch; BLACK has no approve button.</p></div>
 <span class="tag n" id="payStateTag">KYC REQUIRED</span></div>
 <div class="grid3">
-<div class="panel"><h3>1 · Mandate</h3><p>Electricity cap ₹2,000 · Kirana+salon ₹1,500 · Supplier ₹2,500 · Monthly ₹6,000. Spouse view-only; parents excluded.</p>
+<div class="panel"><h3>1 · Mandate</h3><p>Electricity cap ₹2,000 · Kirana+salon ₹1,500 · Supplier ₹2,500 · Monthly cap <span id="mandateCapText">₹6,000</span>. Spouse view-only; parents excluded.</p>
 <div class="rowbtns"><button class="btn sm" id="mandateBtn">Create mandate</button><button class="btn sm ghost" id="beneBtn">Invite spouse</button></div>
 <div class="result" id="mandateResult"></div></div>
 <div class="panel"><h3>2 · Exact load</h3>
@@ -219,9 +219,9 @@
 <div class="panel"><h3>Double-charge &amp; dispute</h3><p>Second debit of the same invoice is refused; disputes refund provisionally.</p>
 <div class="rowbtns"><button class="btn sm" id="mDup">Try double-charge</button><button class="btn sm ghost" id="mDispute">Raise + resolve dispute</button></div>
 <div class="result" id="mResult2"></div></div>
-<div class="panel"><h3>Settlement &amp; quarantine</h3><p>Wrong-bank settle refused. Suspicious ₹48,000 freezes; early release refused.</p>
+<div class="panel"><h3>Settlement &amp; quarantine</h3><p>Wrong-bank settle refused. Suspicious ₹48,000 freezes; early release is refused until the 24h cooldown and review pass.</p>
 <div class="rowbtns"><button class="btn sm" id="mSettleWrong">Settle to wrong bank</button><button class="btn sm ghost" id="mSettle">Settle to own bank</button>
-<button class="btn sm danger" id="mFreeze">Suspicious ₹48,000</button><button class="btn sm ghost" id="mRelease">Release after review</button></div>
+<button class="btn sm danger" id="mFreeze">Suspicious ₹48,000</button><button class="btn sm ghost" id="mReleaseEarly">Try early release</button><button class="btn sm ghost" id="mClock">Advance demo clock +25h</button><button class="btn sm ghost" id="mRelease" disabled>Release after cooldown + review</button></div>
 <div class="result" id="mResult3"></div></div>
 </div></section>
 
@@ -238,32 +238,32 @@
 <li><span class="ci">✓</span><div>Mandate / firewall failure<small>Paytm bears the loss</small></div></li>
 <li><span class="ci">✓</span><div>Warned and approved (AMBER)<small>User bears the loss</small></div></li>
 <li><span class="ci">✓</span><div>Biller / merchant lied<small>Merchant bears; Paytm provisional</small></div></li></ul></div>
-<div class="panel"><h3>Judge reset</h3><p>Passcode-protected reset. Local preview resets state and discards KYC images and OTPs.</p>
+<div class="panel"><h3>Judge reset</h3><p>Passcode-protected reset. Resets this demo state and discards KYC images and OTPs.</p>
 <div class="field"><label>Reset passcode</label><input id="resetPass" type="password" placeholder="Judge passcode"></div>
 <button class="btn ghost" id="resetBtn">Reset demo</button><div class="result" id="resetResult"></div></div>
 </div></section>
 
 <!-- SETTINGS -->
 <section class="view" id="view-settings">
-<div class="vhead"><div><h2>Settings</h2><p>Profile, notifications, mandate limits, devices and security. Changes persist locally in this preview.</p></div></div>
+<div class="vhead"><div><h2>Settings</h2><p>Profile, notifications, mandate limits, devices and security. Changes persist in this browser for the simulated account.</p></div></div>
 <div class="grid2">
 <div class="panel"><h3>Profile</h3>
-<div class="field"><label>Display name</label><input id="setName"></div>
-<div class="field"><label>Email</label><input id="setEmail"></div>
+<div class="field"><label>Display name</label><input id="setName" autocomplete="name"></div>
+<div class="field"><label>Email</label><input id="setEmail" type="email" autocomplete="email"><div class="hint">Changing email requires email re-verification before payments unlock again.</div></div>
 <div class="field"><label>Account type</label><select id="setType"><option value="household">Household</option><option value="merchant">Merchant</option><option value="business">Business</option></select></div>
-<button class="btn sm" id="setSave">Save profile</button><div class="result" id="setResult"></div></div>
+<button class="btn sm" id="setSave">Save profile</button><div class="result" id="setResult" role="alert" aria-live="polite"></div></div>
 <div class="panel"><h3>Notifications</h3>
 <div class="toggle"><div><b>GREEN batch ready</b><span>When a batch awaits signature</span></div><button class="switch on" data-pref="notifGreen" aria-label="Toggle"></button></div>
 <div class="toggle"><div><b>AMBER review alerts</b><span>Amount jumps and unusual payees</span></div><button class="switch on" data-pref="notifAmber" aria-label="Toggle"></button></div>
 <div class="toggle"><div><b>Merchant quarantine</b><span>Suspicious receipt freezes</span></div><button class="switch on" data-pref="notifQuar" aria-label="Toggle"></button></div>
 <div class="toggle"><div><b>Weekly ledger digest</b><span>Hash-chained summary export</span></div><button class="switch" data-pref="notifDigest" aria-label="Toggle"></button></div></div>
 <div class="panel"><h3>Mandate limits</h3>
-<div class="field"><label>Monthly cap (₹)</label><input id="setCap" type="number" value="6000"><div class="hint">Raising a cap needs a signed confirmation and cooling period in production.</div></div>
+<div class="field"><label>Monthly cap (₹)</label><input id="setCap" type="number" value="6000" min="1000" max="6000" step="100"><div class="hint">Demo mandate cap: ₹1,000–₹6,000. Raising above ₹6,000 needs signed confirmation and a cooling period, so it is only recorded as a request.</div></div>
 <div class="toggle"><div><b>Require signature for every batch</b><span>Never auto-sign GREEN</span></div><button class="switch on" data-pref="alwaysSign" aria-label="Toggle"></button></div>
 <div class="toggle"><div><b>Beneficiary view access</b><span>Verified spouse / co-resident</span></div><button class="switch" data-pref="beneView" aria-label="Toggle"></button></div>
-<button class="btn sm" id="capSave">Request cap change</button><div class="result" id="capResult"></div></div>
+<button class="btn sm" id="capSave">Request cap change</button><div class="result" id="capResult" role="alert" aria-live="polite"></div></div>
 <div class="panel"><h3>Devices &amp; security</h3>
-<div class="payrow"><div><b>This browser</b><span id="deviceInfo">Local preview session</span></div><span class="tag g">CURRENT</span></div>
+<div class="payrow"><div><b>This browser</b><span id="deviceInfo">This browser session</span></div><span class="tag g">CURRENT</span></div>
 <div class="payrow"><div><b>Camera permission</b><span id="camPerm">Not requested yet</span></div><button class="btn sm ghost" id="camPermBtn">Check</button></div>
 <div class="payrow"><div><b>Backend API</b><span id="apiInfo">Checking /api/health…</span></div><span class="tag n" id="apiTag">…</span></div>
 <div class="rowbtns"><button class="btn sm danger" id="signOutBtn">Sign out (simulated)</button></div></div>

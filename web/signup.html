@@ -12,13 +12,15 @@
 <div class="authform"><div class="inner">
 <div class="eyebrow dark">Create account</div><h2>Who is this purse for?</h2>
 <div class="seg"><button type="button" class="on" data-type="household">Household</button><button type="button" data-type="merchant">Merchant</button><button type="button" data-type="business">Business</button></div>
-<form id="signupForm"><input type="hidden" id="acctType" value="household">
-<div class="field"><label>Full name (as on PAN)</label><input name="name" placeholder="ANKIT KUMAR TIWARI"></div>
-<div class="field"><label>Email</label><input name="email" type="email" placeholder="you@example.com"></div>
-<div class="field"><label>Mobile (simulated, optional)</label><input name="mobile" placeholder="+91 …"></div>
+<form id="signupForm" novalidate><input type="hidden" id="acctType" value="household">
+<div class="field"><label>Full name (as on PAN)</label><input name="name" placeholder="ANKIT KUMAR TIWARI" autocomplete="name" aria-describedby="signupResult"></div>
+<div class="field"><label>Email</label><input name="email" type="email" placeholder="you@example.com" autocomplete="email" aria-describedby="signupResult"></div>
+<div class="field"><label>Mobile (optional, not verified in this demo)</label><input name="mobile" inputmode="tel" placeholder="+91 98765 43210" autocomplete="tel" aria-describedby="signupResult"><div class="hint">Email is the verification channel here; mobile/SMS verification is not used.</div></div>
+<div class="field"><label>Password (simulated account)</label><input name="password" type="password" placeholder="At least 6 characters" autocomplete="new-password" aria-describedby="signupResult"></div>
+<div class="field"><label>Confirm password</label><input name="confirm" type="password" placeholder="Repeat password" autocomplete="new-password" aria-describedby="signupResult"></div>
 <label style="display:flex;gap:10px;align-items:flex-start;font-size:13.5px;line-height:1.55;color:var(--mut)"><input type="checkbox" name="consent" style="margin-top:3px;width:17px;height:17px"> I understand this is a simulated product preview: no real account, KYC, bank or money is involved, and document/camera images stay on my device.</label>
 <button class="btn" style="width:100%;margin-top:18px" type="submit">Create account &amp; start KYC</button>
-<div class="result" id="signupResult"></div></form>
+<div class="result" id="signupResult" role="alert" aria-live="polite"></div></form>
 <p class="hint" style="text-align:center;margin-top:18px">Already have an account? <a href="login.html" style="color:var(--blue);font-weight:800">Sign in</a></p>
 </div></div></div>
 <script src="assets/integrations.js"></script><script src="assets/site.js"></script></body></html>
