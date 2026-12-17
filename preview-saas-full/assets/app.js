@@ -1,11 +1,11 @@
 // Paytm Lifafa — Mandate Wallet dashboard. Real /api/* integration endpoints are
 // primary when they answer (sandbox-live); otherwise labelled simulated models run.
 // Email OTP goes through POST /api/otp/send (Resend when configured, code only in the real inbox);
-// mobile OTP is labelled simulated until Twilio Verify / MSG91 keys exist. KYC images stay in browser memory.
+// No mobile/SMS verification in this flow. KYC images stay in browser memory.
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const inr=n=>'₹'+Math.round(n).toLocaleString('en-IN');
 const S={api:false,seq:0,household:'household-demo-1',balance:0,kyc:false,mandate:false,
-  mobileVerified:false,emailVerified:false,panOk:false,bankOk:false,faceOk:false,liveOk:false,
+  emailVerified:false,panOk:false,bankOk:false,faceOk:false,liveOk:false,
   ledger:[],lastHash:'GENESIS',merchant:{onboarded:false,receipts:0,avail:0,quar:0,disp:0,txns:false,disputed:false,settled:false,frozen:false},
   signed:false,notifs:[]};
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),3400)}
@@ -25,7 +25,7 @@ function syncKpis(){$('#kpiBal').textContent=inr(S.balance);$('#kpiKyc').textCon
   $('#mReceipts').textContent=inr(S.merchant.receipts);$('#mAvail').textContent=inr(S.merchant.avail);
   $('#mQuar').textContent=inr(S.merchant.quar);$('#mDisp').textContent=S.merchant.disp}
 /* ---------- navigation ---------- */
-const TITLES={overview:['Overview','Purse, mandate and merchant controls in one place.'],kyc:['Identity / KYC','Mobile, PAN, bank and face verification.'],payments:['Mandate & payments','Named payees, exact load, gated signing.'],merchant:['Merchant','Settlement, disputes and quarantine.'],audit:['Audit & admin','Hash-chained liability ledger.'],settings:['Settings','Profile, notifications, limits, devices.'],help:['Help','Guides for every flow.']};
+const TITLES={overview:['Overview','Purse, mandate and merchant controls in one place.'],kyc:['Identity / KYC','Email, PAN, bank and face verification.'],payments:['Mandate & payments','Named payees, exact load, gated signing.'],merchant:['Merchant','Settlement, disputes and quarantine.'],audit:['Audit & admin','Hash-chained liability ledger.'],settings:['Settings','Profile, notifications, limits, devices.'],help:['Help','Guides for every flow.']};
 function goto(v){$$('#sideNav button').forEach(b=>b.classList.toggle('on',b.dataset.view===v));
   $$('.view').forEach(x=>x.classList.toggle('on',x.id==='view-'+v));
   $('#topTitle').textContent=TITLES[v][0];$('#topSub').textContent=TITLES[v][1];
@@ -56,15 +56,12 @@ async function probe(){
   setApi(S.api)}
 function applyIntegrationLabels(st){
   const by={};st.integrations.forEach(i=>by[i.id]=i.mode);
-  S.emailLive=by.email==='sandbox';S.smsLive=by.otp_sms==='sandbox';
+  S.emailLive=by.email==='sandbox';
   const em=$('#emSend');if(em)em.textContent=S.emailLive?'Send email code via Resend':'Send email code (simulated)';
   const eb=$('#emBox');if(eb&&!S.emailSent)eb.innerHTML=S.emailLive
     ?'<b>Resend live.</b> The code is emailed to the address above — check that inbox (and spam). No code is shown on this page.'
     :'Simulated inbox: no code yet. (Resend keys not configured.)';
-  const mb=$('#mobSend');if(mb)mb.textContent=S.smsLive?'Send OTP by SMS':'Send OTP (simulated)';
-  const sb=$('#smsBox');if(sb&&!S.mobileSent)sb.innerHTML=S.smsLive
-    ?'SMS provider live. The code is texted to your handset — no code is shown on this page.'
-    :'<b>Simulated SMS — no real text is sent.</b> Mobile OTP stays simulated until Twilio Verify (upgrade + Account SID, Auth Token, Verify Service SID) or MSG91 keys are configured. The demo code appears here, labelled.'}
+}
 function setApi(on,pill,info){const p=$('#backendPill');
   p.textContent=pill||(on?'Backend: connected (/api)':'Backend: simulated (labelled)');
   p.className='tag '+(on?'g':'a');
@@ -74,7 +71,7 @@ async function api(path,payload){if(!S.api)return null;
   try{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':'saas-'+(++S.seq)+'-'+path},
     body:JSON.stringify({household_id:S.household,...payload})});return await r.json().catch(()=>null)}
   catch(e){S.api=false;setApi(false);toast('Backend dropped — labelled simulated model continues');return null}}
-/* ---------- OTP model (mobile + email) ---------- */
+/* ---------- Email OTP (Resend) ---------- */
 function makeOtp(){return String(Math.floor(100000+Math.random()*900000))}
 function otpFlow(cfg){const st={code:null,expiry:0,attempts:0,resendAt:0,timer:null};
   cfg.sendBtn.addEventListener('click',async()=>{
@@ -109,30 +106,8 @@ function otpFlow(cfg){const st={code:null,expiry:0,attempts:0,resendAt:0,timer:n
     else if(cfg.input.value.trim()!==st.code){st.attempts++;return show(cfg.result,`Incorrect code. ${3-st.attempts} attempt(s) left.`,'bad')}
     clearInterval(st.timer);cfg.hint.textContent='Verified.';await cfg.onVerified(st)});
   return st}
-otpFlow({sendBtn:$('#mobSend'),resendBtn:$('#mobResend'),verifyBtn:$('#mobVerify'),input:$('#mobOtp'),
-  inbox:$('#smsBox'),hint:$('#mobOtpHint'),result:'#mobResult',sentToast:'OTP requested',onSent(st){S.mobileSent=true;S.mobileMode=st.mode;toast(st.mode==='live'?'OTP texted to your handset':'Simulated OTP — code shown in the labelled panel, no SMS sent')},
-  validate(){const v=$('#mobNum').value.replace(/\D/g,'').replace(/^91(?=\d{10}$)/,'');
-    const ok=/^[6-9]\d{9}$/.test(v);$('#mobHint').textContent=ok?'Valid Indian mobile format.':'Enter a valid 10-digit mobile starting 6–9.';
-    $('#mobHint').className='hint '+(ok?'ok':'err');return ok},
-  message:(code,sandbox)=>`<b>${sandbox?'Sandbox SMS · code returned by /api/otp/send':'Simulated SMS'} · Paytm Lifafa</b><br>Your verification code is <b style="font-size:20px;letter-spacing:3px">${code}</b>. Valid 5 minutes. Never share this code.${sandbox?'':' (No real SMS sent.)'}`,
-  async remoteSend(){const mob=$('#mobNum').value.replace(/\D/g,'').replace(/^91(?=\d{10}$)/,'');
-    const r=await ext('/api/otp/send',{mobile:mob,destination:mob,channel:'sms',household_id:S.household});
-    if(!r)return null; // endpoint absent -> labelled simulated inbox
-    if(!apiOk(r))return{error:'OTP send failed ('+apiErr(r)+'). No silent fallback — check Settings integration status.'};
-    const d=(r.data&&r.data.data)||r.data||{};
-    if(d.simulated||d.mode==='simulated')return{mode:'simulated',challengeId:d.challenge_id,code:String(d.demo_otp||''),inboxHtml:d.demo_otp?null:'<b>Simulated SMS.</b> Demo code echo is disabled on the server (SIMULATED_OTP_ECHO=false), so no code can be shown. No real SMS was sent.'};
-    return{mode:'live',challengeId:d.challenge_id,provider:d.provider,destinationMasked:d.destination_masked}},
-  async remoteVerify(code,st){const mob=$('#mobNum').value.replace(/\D/g,'').replace(/^91(?=\d{10}$)/,'');
-    const r=await ext('/api/otp/verify',{mobile:mob,destination:mob,challenge_id:st.challengeId,code,channel:'sms',household_id:S.household});
-    if(!r)return code===st.code?true:'Incorrect code.';
-    return apiOk(r)?true:('OTP rejected: '+apiErr(r)+'.')},
-  async onVerified(st){S.mobileVerified=true;
-    show('#mobResult',st&&st.mode==='live'
-      ?'✓ Mobile verified via SMS OTP (/api/otp/send + /api/otp/verify).'
-      :'✓ Mobile verified (SIMULATED OTP — no SMS sent; Twilio/MSG91 not configured).');
-    await receipt('MOBILE_VERIFIED','OTP verified · '+(st&&st.mode==='live'?'SMS provider':'simulated SMS'),0);feed('<b>Mobile verified.</b> OTP model passed.');notify('Mobile verified','OTP checks passed.');checkStage0()}});
-otpFlow({sendBtn:$('#emSend'),verifyBtn:$('#emVerify'),input:$('#emOtp'),inbox:$('#emBox'),
-  hint:$('#emResult'),result:'#emResult',sentToast:'Email code requested',
+otpFlow({sendBtn:$('#emSend'),resendBtn:$('#emResend'),verifyBtn:$('#emVerify'),input:$('#emOtp'),inbox:$('#emBox'),
+  hint:$('#emOtpHint'),result:'#emResult',sentToast:'Email code requested',
   onSent(st){S.emailSent=true;S.emailMode=st.mode;toast(st.mode==='live'?'Code emailed via Resend — check that inbox':'Simulated email code shown in the labelled panel')},
   validate(){const ok=/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test($('#emAddr').value.trim());
     if(!ok)show('#emResult','Enter a valid email address.','bad');return ok},
@@ -152,8 +127,8 @@ otpFlow({sendBtn:$('#emSend'),verifyBtn:$('#emVerify'),input:$('#emOtp'),inbox:$
   async onVerified(st){S.emailVerified=true;
     show('#emResult',st&&st.mode==='live'?'✓ Email verified via Resend OTP.':'✓ Email verified (simulated).');
     await receipt('EMAIL_VERIFIED','Email code verified · '+(st&&st.mode==='live'?'Resend':'simulated inbox'),0);checkStage0()}});
-function checkStage0(){$('#stage0Next').disabled=!S.mobileVerified;
-  if(S.mobileVerified)$('#kycStateTag').textContent='MOBILE VERIFIED'}
+function checkStage0(){$('#stage0Next').disabled=!S.emailVerified;
+  if(S.emailVerified)$('#kycStateTag').textContent='EMAIL VERIFIED'}
 $('#stage0Next').addEventListener('click',()=>kycStage(1));
 function kycStage(n){$$('.kstage').forEach(s=>s.classList.toggle('on',+s.dataset.stage===n));
   $$('#kycSteps .step').forEach(s=>{const i=+s.dataset.ks;s.classList.toggle('on',i===n);s.classList.toggle('done',i<n)});
@@ -294,16 +269,16 @@ $('#liveConfirm').addEventListener('click',async()=>{const m=motionScore();
   liveIdx++;$('#liveBar').style.width=(liveIdx/PROMPTS.length*100)+'%';
   if(liveIdx<PROMPTS.length){$('#livenessPrompt').textContent=PROMPTS[liveIdx];lastFrame=frameSignature()}
   else{S.liveOk=true;await receipt('LIVENESS_PASSED','Prompt sequence · motion measured · scoring simulated',0);stopCam();kycStage(5)}});
-function renderReview(){const rows=[['Mobile OTP',S.mobileVerified],['Email code',S.emailVerified],['PAN document',S.panOk],
+function renderReview(){const rows=[['Email code (Resend)',S.emailVerified],['PAN document',S.panOk],
   ['Bank penny-drop',S.bankOk],['Face + card frame',S.faceOk],['Liveness',S.liveOk]];
   $('#reviewChecks').innerHTML=rows.map(([t,ok])=>`<li class="${ok?'done':''}"><span class="ci">${ok?'✓':'!'}</span><div>${t}<small>${ok?'Passed (simulated-safe model)':'Incomplete'}</small></div></li>`).join('')}
 $('#kycSubmit').addEventListener('click',async()=>{
-  if(!(S.mobileVerified&&S.panOk&&S.bankOk&&S.faceOk&&S.liveOk))
-    return show('#kycResult','Complete mobile, PAN, bank, face and liveness first. Email is optional but recommended.','warn');
+  if(!(S.emailVerified&&S.panOk&&S.bankOk&&S.faceOk&&S.liveOk))
+    return show('#kycResult','Complete email, PAN, bank, face and liveness first.','warn');
   const body=await api('/api/kyc/simulate',{});
   S.kyc=true;$('#kycStateTag').textContent='VERIFIED';$('#kycStateTag').className='tag g';
   show('#kycResult','✓ KYC VERIFIED (simulated). '+(body?'Backend /api/kyc/simulate confirmed.':'Local model confirmed — backend not connected here.')+' Loading is now unlocked.');
-  await receipt('KYC_VERIFIED','Mobile+PAN+bank+face+liveness · simulated',0);
+  await receipt('KYC_VERIFIED','Email+PAN+bank+face+liveness · simulated',0);
   feed('<b>KYC verified.</b> Mandate and loading unlocked.');notify('KYC verified','Loading unlocked.');syncKpis()});
 $('#kycRestart').addEventListener('click',()=>{stopCam();kycStage(0);toast('KYC restarted — images discarded')});
 /* ---------- payments ---------- */
@@ -419,7 +394,7 @@ $('#verifyChainBtn').addEventListener('click',async()=>{let prev='GENESIS',ok=tr
 $('#exportBtn').addEventListener('click',()=>{const blob=new Blob([JSON.stringify({simulated:true,exported_at:new Date().toISOString(),ledger:S.ledger},null,2)],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='lifafa-ledger.json';a.click();toast('Ledger JSON exported')});
 $('#resetBtn').addEventListener('click',async()=>{const body=await api('/api/judge/reset',{passcode:$('#resetPass').value});
-  stopCam();Object.assign(S,{balance:0,kyc:false,mandate:false,mobileVerified:false,emailVerified:false,panOk:false,bankOk:false,faceOk:false,liveOk:false,ledger:[],lastHash:'GENESIS',signed:false});
+  stopCam();Object.assign(S,{balance:0,kyc:false,mandate:false,emailVerified:false,panOk:false,bankOk:false,faceOk:false,liveOk:false,ledger:[],lastHash:'GENESIS',signed:false});
   S.merchant={onboarded:false,receipts:0,avail:0,quar:0,disp:0,txns:false,disputed:false,settled:false,frozen:false};
   renderLedger();syncKpis();kycStage(0);$('#kycStateTag').textContent='NOT STARTED';$('#kycStateTag').className='tag b';
   show('#resetResult','✓ Demo reset. KYC images and OTPs discarded.'+(body?' Backend reset confirmed.':''),'info')});
@@ -428,7 +403,7 @@ function loadProfile(){const name=localStorage.getItem('mw_name')||'Ankit Kumar 
   const email=localStorage.getItem('mw_user')||'demo@lifafa.in';
   const type=localStorage.getItem('mw_type')||'household';
   $('#userName').textContent=name;$('#userMeta').textContent=email+' · '+type[0].toUpperCase()+type.slice(1);
-  $('#setName').value=name;$('#setEmail').value=email;$('#setType').value=type;$('#emAddr').value=email;
+  $('#setName').value=name;$('#setEmail').value=email;$('#setType').value=type;if(email&&email!=='demo@lifafa.in')$('#emAddr').value=email;
   const h=new Date().getHours();$('#greeting').textContent=(h<12?'Good morning':h<17?'Good afternoon':'Good evening')+', '+name.split(' ')[0];
   $('#deviceInfo').textContent=navigator.userAgent.slice(0,72)+'…'}
 $('#setSave').addEventListener('click',()=>{localStorage.setItem('mw_name',$('#setName').value);
@@ -448,7 +423,7 @@ $$('.faq>button').forEach(b=>b.addEventListener('click',()=>b.parentElement.clas
 $('#appHelpSearch').addEventListener('input',e=>{const q=e.target.value.toLowerCase();
   $$('#appFaqs .faq').forEach(f=>f.style.display=f.textContent.toLowerCase().includes(q)?'':'none')});
 /* ---------- init ---------- */
-notify('Welcome','Complete mobile verification to begin KYC.');
+notify('Welcome','Complete email verification to begin KYC.');
 notify('AMBER example','Electricity jump will leave the batch.','a');
 notify('Quarantine ready','Merchant suspicious-receipt flow armed.','a');
 loadProfile();syncKpis();probe();
