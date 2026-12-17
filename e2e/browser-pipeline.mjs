@@ -53,7 +53,13 @@ async function evaluate(expression) {
 }
 async function goto(path) {
   await send('Page.navigate', { url: BASE + path });
-  await sleep(2500);
+  for (let i = 0; i < 40; i++) {
+    await sleep(500);
+    try {
+      if (await evaluate(`location.href.startsWith(${JSON.stringify(BASE)}) && document.readyState === 'complete' && !!document.body && document.body.children.length > 0`)) break;
+    } catch { /* navigating */ }
+  }
+  await sleep(1200);
 }
 let checks = 0;
 function check(name, cond, extra = '') {
@@ -90,8 +96,8 @@ try {
   // Auth guard + banner/stats on home
   await goto('/');
   let v = await evaluate(`({banner:document.querySelector('.simbar')?.textContent||document.body.innerText.slice(0,200),
-    stats:[...document.querySelectorAll('.stat b')].map(e=>e.textContent)})`);
-  check('banner has no stale not-deployed text', !/not deployed|local preview/i.test(v.banner), v.banner);
+    stats:[...document.querySelectorAll('.stat b')].map(e=>e.textContent),href:location.href,title:document.title,body:document.body.innerText.slice(0,300)})`);
+  check('banner has no stale not-deployed text', !/not deployed|local preview/i.test(v.banner), JSON.stringify(v));
   await evaluate(`document.querySelector('.stats').scrollIntoView()`);
   await sleep(2400);
   v = await evaluate(`[...document.querySelectorAll('.stat b')].map(e=>e.textContent)`);
