@@ -1,19 +1,19 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Governed payments for households, merchants and business · Paytm Lifafa — Mandate Wallet</title><meta name="description" content="Paytm Lifafa — a capped envelope wallet for household, merchant and business payments.">
-<link rel="stylesheet" href="assets/site.css"></head><body>
-<div class="simbar">Paytm Lifafa · Simulated sandbox, integrations labelled per mode · No real money moves</div>
+<link rel="stylesheet" href="assets/site.css"><link rel="stylesheet" href="assets/easy.css"></head><body>
+<div class="simbar">Demo only · No real money moves · Try it safely</div>
 <header class="site"><div class="nav">
 <a class="logo" href="index.html"><span class="logomark">L</span><span><span class="paytm">paytm<i>.</i></span> <span class="lifafa-script">Lifafa</span><small>MANDATE WALLET</small></span></a>
-<nav class="main"><a href="product.html" class="">Product</a><a href="solutions.html" class="">Solutions</a><a href="pricing.html" class="">Pricing</a><a href="security.html" class="">Security</a><a href="compliance.html" class="">Compliance</a><a href="developers.html" class="">Developers</a></nav><div class="sp"></div>
+<nav class="main"><a href="product.html" class="">How it works</a><a href="solutions.html" class="">Who it's for</a><a href="pricing.html" class="">Pricing</a><a href="security.html" class="">Safety</a><a href="compliance.html" class="">Rules</a><a href="developers.html" class="">Developers</a></nav><div class="sp"></div>
 <a class="signin" href="login.html">Sign in</a><a class="btn sm" href="signup.html">Get started</a>
 </div></header>
 <div class="hero"><div class="wrap">
 <div><div class="eyebrow">Paytm Lifafa — Mandate Wallet</div>
 <h1>Give the agent a purse.<br><span class="cy">Never the house keys.</span></h1>
-<p class="lede">The product is one thing: a household mandate purse. You name who may be paid, set hard caps, load exactly what is due, and sign once. Merchant and business lanes only test whether the same permission primitive generalises. The model proposes and expresses uncertainty. It never authorises money.</p>
-<div class="cta"><a class="btn cyan" href="signup.html">Start simulated onboarding</a><a class="btn ghostw" href="product.html">See how it works</a></div>
-<div class="trustline"><span><b>₹2,839</b> exact-load batch</span><span><b>0</b> attack false-allow</span><span><b>58</b> self-authored eval bills (smoke test)</span><span><b>24h</b> merchant quarantine</span></div></div>
+<p class="lede">Lifafa is a small envelope for your bills. You choose who can be paid and the most they can get, add only the money needed, and approve with one tap. Duplicate or fake bills are stopped before any money moves. The AI can suggest, but only you can approve.</p>
+<div class="cta"><a class="btn cyan" href="login.html">Try the demo (no real money)</a><a class="btn ghostw" href="#" data-tour-start>Take the 1-minute guide</a></div>
+<div class="trustline"><span><b>₹2,839</b> loaded for 3 bills, nothing extra</span><span><b>₹0</b> moves on a duplicate bill</span><span><b>You approve</b> every payment</span><span><b>24h</b> hold on suspicious money</span></div></div>
 <div style="position:relative"><div class="purse">
 <div class="top"><span>LIFAFA ENVELOPE · SIMULATED</span><span class="chip">KYC VERIFIED</span></div>
 <div class="bal">₹2,839 <small>loaded exactly · cap ₹6,000</small></div>
@@ -28,6 +28,21 @@
 <div class="floatcard fc2"><span class="dot a"></span><span>Amount jump +140%<small>AMBER · pulled from batch</small></span></div>
 </div></div></div>
 
+<section id="simple" style="padding:64px 0 20px"><div class="wrap">
+<div class="sec-head reveal in" style="margin-bottom:28px"><div class="eyebrow dark">In simple words</div><h2>How Lifafa works, in 30 seconds.</h2>
+<p>No finance words needed. Detail for judges and engineers is further down the page.</p></div>
+<div class="simple-steps">
+<div class="simple-card"><div class="big">1</div><h3>You choose who can be paid</h3><p>Electricity, kirana, school, a supplier: you name them and set a maximum for each. Anyone not on your list simply cannot be paid.</p></div>
+<div class="simple-card"><div class="big">2</div><h3>You add only the needed money</h3><p>Three bills totalling ₹2,839? You add ₹2,839 from your own bank. No extra money sits in the wallet waiting to be misused.</p></div>
+<div class="simple-card"><div class="big">3</div><h3>You approve. Fakes are stopped.</h3><p>Normal bills wait for your one tap. A duplicate bill, a sudden amount jump or a fake instruction is stopped before money moves.</p></div>
+</div>
+<div class="traffic" id="traffic">
+<div class="tcard g"><h3><span class="lamp"></span>Green: normal</h3><p>Right person, usual amount. Safe to approve.</p></div>
+<div class="tcard a"><h3><span class="lamp"></span>Amber: check first</h3><p>Something looks odd, like a bill doubling. It waits for you. It never pays on its own.</p></div>
+<div class="tcard r"><h3><span class="lamp"></span>Black: blocked</h3><p>Fake or dangerous, like a hidden "refund to this account" note. Blocked, with no approve button at all.</p></div>
+</div>
+<div class="cta" style="margin-top:28px"><a class="btn" href="login.html">Try it yourself: customer, spouse and shop logins</a><a class="btn ghost" href="#" data-tour-start>Or take the 1-minute guide</a></div>
+</div></section>
 <section><div class="wrap">
 <div class="sec-head reveal"><div class="eyebrow dark">The problem</div><h2>Why the old wallet failed. What changes now.</h2>
 <p>The old Paytm wallet let money sit loaded and spendable anywhere, with weak identity at the edges. That model ended in restriction. Lifafa inverts it: identity first, purpose locked, amount exact.</p></div>
@@ -125,10 +140,10 @@
 <div><a class="logo" href="index.html" style="color:#fff"><span class="logomark">L</span><span>paytm. <span class="lifafa-script">Lifafa</span><small style="color:#7d94b8">MANDATE WALLET</small></span></a>
 <p style="line-height:1.7;font-size:14.5px;max-width:320px">Lifafa — an envelope with a hard cap. A capped purse for households, merchants and businesses. AI proposes, deterministic gates decide, you sign. Every rupee leaves a liability receipt.</p></div>
 <div><h4>Product</h4><a href="product.html">Mandate engine</a><a href="user.html">For households</a><a href="merchant.html">For merchants</a><a href="business.html">For business</a><a href="pricing.html">Pricing</a></div>
-<div><h4>Trust</h4><a href="security.html">Security</a><a href="compliance.html">Compliance</a><a href="app.html#kyc">Identity / KYC</a><a href="app.html#audit">Audit ledger</a></div>
+<div><h4>Trust</h4><a href="security.html">Safety</a><a href="compliance.html">Rules</a><a href="app.html#kyc">Identity / KYC</a><a href="app.html#audit">Audit ledger</a></div>
 <div><h4>Developers</h4><a href="developers.html">API reference</a><a href="developers.html#webhooks">Webhooks</a><a href="developers.html#sandbox">Sandbox</a><a href="help.html">Help centre</a></div>
-<div><h4>Company</h4><a href="about.html">About &amp; team</a><a href="solutions.html">Solutions</a><a href="help.html">Support</a><a href="login.html">Sign in</a><a href="signup.html">Create account</a></div>
+<div><h4>Company</h4><a href="about.html">About &amp; team</a><a href="solutions.html">Who it's for</a><a href="help.html">Support</a><a href="login.html">Sign in</a><a href="signup.html">Create account</a></div>
 </div>
 <div class="footbottom"><span>Simulated hackathon product. Funded pilot only after final PPSL PPI authorisation, a signed payer and Stage-0 thresholds. Nothing here is a live financial service.</span><span>Quantified Minds · Build for India AI Hackathon, Gurugram</span></div>
 </div></footer>
-<script src="assets/integrations.js"></script><script src="assets/site.js"></script></body></html>
+<script src="assets/integrations.js"></script><script src="assets/site.js"></script><script src="assets/easy.js"></script></body></html>

@@ -1,29 +1,29 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Dashboard · Paytm Lifafa — Mandate Wallet</title>
-<link rel="stylesheet" href="assets/app.css"></head><body>
+<link rel="stylesheet" href="assets/app.css"><link rel="stylesheet" href="assets/easy.css"></head><body>
 <div class="simbar" id="simbar">Paytm Lifafa dashboard · Checking integration modes… · No real money moves</div>
 <div class="shell">
 <aside>
 <a class="logo" href="index.html"><span class="logomark">L</span><span>paytm. <span class="lifafa-script">Lifafa</span><small>MANDATE WALLET · DASHBOARD</small></span></a>
 <div class="userchip"><b id="userName">Ankit Kumar Tiwari</b><span id="userMeta">demo@lifafa.in · Household</span><br><span class="tag a" id="sideKyc" style="margin-top:8px;display:inline-block">KYC PENDING</span> <span class="tag b" id="sideRole" style="margin-top:8px;display:inline-block">ROLE …</span></div>
 <nav class="side" id="sideNav">
-<button data-view="overview" class="on"><span class="mk">01</span>Overview</button>
-<button data-view="kyc"><span class="mk">02</span>Identity / KYC</button>
-<button data-view="payments"><span class="mk">03</span>Mandate &amp; payments</button>
-<button data-view="merchant"><span class="mk">04</span>Merchant</button>
-<button data-view="audit"><span class="mk">05</span>Audit &amp; admin</button>
+<button data-view="overview" class="on"><span class="mk">01</span>Home</button>
+<button data-view="kyc"><span class="mk">02</span>Verify you (KYC)</button>
+<button data-view="payments"><span class="mk">03</span>Pay bills</button>
+<button data-view="merchant"><span class="mk">04</span>Shop / merchant</button>
+<button data-view="audit"><span class="mk">05</span>Records (proof)</button>
 <button data-view="settings"><span class="mk">06</span>Settings</button>
 <button data-view="help"><span class="mk">07</span>Help</button>
 </nav>
 <div class="sidefoot">
-<a href="index.html">← Back to website</a><a href="product.html">Product</a><a href="pricing.html">Pricing</a><a href="developers.html">Developers</a><a href="login.html" id="sideSignOut">Sign out (simulated)</a>
+<a href="index.html">← Back to website</a><a href="product.html">How it works</a><a href="pricing.html">Pricing</a><a href="developers.html">Developers</a><a href="login.html" id="sideSignOut">Sign out (simulated)</a>
 <p>Images stay on this device. Demo KYC is preset complete. Simulated money only.</p>
 </div></aside>
 
 <main>
-<div class="topbar"><div><h1 id="topTitle">Overview</h1><div class="sub" id="topSub">Purse, mandate and merchant controls in one place.</div></div>
-<div class="search"><input id="globalSearch" placeholder="Search dashboard… (try: kyc, merchant, audit)"></div>
+<div class="topbar"><div><h1 id="topTitle">Overview</h1><div class="sub" id="topSub">Your money, your bills and the shop side, in one place.</div></div>
+<div class="search"><input id="globalSearch" placeholder="Search… (try: pay, shop, records)"></div>
 <span class="tag n" id="backendPill">Backend: checking…</span>
 <button class="btn sm ghost" id="notifBtn" aria-expanded="false" aria-controls="notifPanel" aria-label="Notifications, 0 unread">Notifications <span class="tag b" id="notifCount" hidden>0</span></button>
 </div>
@@ -49,11 +49,11 @@
 <li><span class="dot a"></span><span><b>AMBER example armed:</b> electricity jump +140% will leave the batch.</span></li>
 <li><span class="dot r"></span><span><b>BLACK example armed:</b> invoice injection has no approve button.</span></li>
 </ul></div></div>
-<div class="panel"><h3>End-to-end journey</h3>
+<div class="panel"><h3>Your journey, step by step</h3>
 <div class="payrow"><div><b>1 · Email verification</b><span>Real code via Resend, expiry, attempts and resend cooldown</span></div><button class="btn sm ghost" data-goto="kyc">Start</button></div>
 <div class="payrow"><div><b>2 · PAN + face verification</b><span>Document upload, card-and-face camera, liveness motion checks</span></div><button class="btn sm ghost" data-goto="kyc">Verify</button></div>
 <div class="payrow"><div><b>3 · Mandate + exact load</b><span>Named payees, caps, own-bank lock</span></div><button class="btn sm ghost" data-goto="payments">Payments</button></div>
-<div class="payrow"><div><b>4 · Merchant settlement</b><span>Locked bank, dispute, quarantine</span></div><button class="btn sm ghost" data-goto="merchant">Merchant</button></div>
+<div class="payrow"><div><b>4 · Merchant settlement</b><span>Locked bank, dispute, quarantine</span></div><button class="btn sm ghost" data-goto="merchant">Shop / merchant</button></div>
 <div class="payrow"><div><b>5 · Audit</b><span>Hash-chained liability ledger, JSON export</span></div><button class="btn sm ghost" data-goto="audit">Audit</button></div>
 <div class="payrow"><div><b>6 · Revoke &amp; exit</b><span>Kill pending proposals, return funds to your own verified bank only</span></div><button class="btn sm ghost" data-goto="payments">Exit</button></div>
 </div></section>
@@ -327,4 +327,4 @@
 </div></section>
 </main></div>
 <div class="toast" id="toast"></div>
-<script src="assets/integrations.js"></script><script src="assets/app.js"></script></body></html>
+<script src="assets/integrations.js"></script><script src="assets/app.js"></script><script src="assets/easy.js"></script></body></html>

@@ -122,7 +122,7 @@ function syncGates(){const payReady=S.kyc&&S.mandate;
   set('#mClock',S.merchant.frozen&&!S.merchant.clockAdvanced);
   set('#mRelease',S.merchant.frozen&&S.merchant.clockAdvanced)}
 /* ---------- navigation ---------- */
-const TITLES={overview:['Overview','Purse, mandate and merchant controls in one place.'],kyc:['Identity / KYC','Email, PAN, bank and face verification.'],payments:['Mandate & payments','Named payees, exact load, gated signing.'],merchant:['Merchant','Settlement, disputes and quarantine.'],audit:['Audit & admin','Hash-chained liability ledger.'],settings:['Settings','Profile, notifications, limits, devices.'],help:['Help','Guides for every flow.']};
+const TITLES={overview:['Home','Your money, your bills and the shop side, in one place.'],kyc:['Verify you (KYC)','Email, PAN, bank and face check. Demo accounts are already verified.'],payments:['Pay bills','Choose who can be paid, add the exact amount, approve.'],merchant:['Shop / merchant','Money received, settle to bank, suspicious money held for a check.'],audit:['Records (proof)','A tamper-proof record of every payment.'],settings:['Settings','Profile, notifications, limits, devices.'],help:['Help','Simple guides for every step.']};
 function goto(v){const np=$('#notifPanel');if(np&&!np.hidden){np.hidden=true;
     $('#notifBtn').setAttribute('aria-expanded','false')}
   $$('#sideNav button').forEach(b=>b.classList.toggle('on',b.dataset.view===v));
