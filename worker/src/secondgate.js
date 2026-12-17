@@ -36,6 +36,17 @@ export function calibrateThreshold(unsafeScores, alpha = ALPHA) {
 }
 export const THRESHOLD = calibrateThreshold(calibrationScores(CALIBRATION.n), ALPHA);
 
+// Real-data evidence (trained/evaluated locally 17 Dec 2026 on IEEE-CIS,
+// 590,540 transactions; Kaggle data itself is never committed/pushed).
+// Logistic regression, time-ordered 60/20/20 split, leak-free features.
+export const IEEE_EVIDENCE = Object.freeze({
+  dataset: 'IEEE-CIS Fraud Detection (Vesta via Kaggle), local only, not redistributed',
+  rows: 590540, fraud_rate: 0.03499, model: 'logistic regression (numpy Adam)',
+  roc_auc: 0.8518, pr_auc: 0.4139,
+  alpha_2pct: { threshold: 0.005073, automation_rate: 0.2097, fraud_auto_passed_rate: 0.0295,
+    precision_flagged: 0.0423, recall_flagged: 0.9705, bound_held: false },
+  caveat: 'Bound failed under time drift (2.95% > 2%); e-commerce card data, not UPI/mandates. Validates scoring+abstention, not Lifafa production risk.',
+});
 export function conformalDecide(risk, threshold = THRESHOLD) {
   if (risk === null || risk === undefined || Number.isNaN(risk)) return 'ESCALATE';
   if (threshold !== null && risk < threshold) return 'PASS';
@@ -85,7 +96,7 @@ export function secondGateEvaluate(req, ctx) {
   const failed = gates.filter((x) => x.result === 'FAIL');
   const base = {
     version: SECONDGATE_VERSION, alpha: ALPHA, threshold: THRESHOLD,
-    calibration: CALIBRATION, gates,
+    calibration: CALIBRATION, ieee_evidence: IEEE_EVIDENCE, gates,
     gates_passed: gates.length - failed.length, gates_total: gates.length,
     failed_gates: failed.map((x) => x.code),
   };
