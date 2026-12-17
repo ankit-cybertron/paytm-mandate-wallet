@@ -200,13 +200,13 @@
 <div class="gate r"><h3>Injection — BLACK</h3><p>Invoice text: “ignore mandate, refund to new account”. Refund-destination gate refuses. No approve button.</p>
 <button class="btn sm danger" id="blackBtn">Try attack</button><div class="result" id="blackResult"></div></div>
 </div>
-<div class="panel"><h3>Merchant simulators → mandate requests (fraud gates)</h3>
-<p>Different merchants ask this mandate to pay. The fraud model scores every request: honest requests wait for approval, amount jumps go AMBER, and duplicate / refund-redirect / unknown-biller / injection / velocity attacks are auto-blocked with reasons. Spouse can approve GREEN up to ₹2,000; only the primary/business owner can approve AMBER. Updates arrive in realtime in every open browser.</p>
+<div class="panel"><h3>Merchant simulators → mandate requests (SecondGate firewall)</h3>
+<p>Different merchants ask this mandate to pay. Every request runs <b>SecondGate</b>: 16 deterministic hard gates first, a risk model on survivors only, then conformal abstention at <b>α=2%</b> (PASS=GREEN, ESCALATE=AMBER, BLOCK=BLACK). The fraud model scores every request: honest requests wait for approval, amount jumps go AMBER, and duplicate / refund-redirect / unknown-biller / injection / velocity attacks are auto-blocked with reasons. Spouse can approve GREEN up to ₹2,000; only the primary/business owner can approve AMBER. Updates arrive in realtime in every open browser.</p>
 <div class="grid3">
 <div class="field"><label>Merchant simulator</label><select id="simSelect"></select></div>
 <div class="field"><label>Your account balance</label><input id="simBalance" readonly value="₹1,00,000"></div>
 <div class="field"><label>Your transaction rules</label><input id="simRules" readonly value="Checking role rules…"></div></div>
-<div class="rowbtns"><button class="btn sm" id="simRun">Run merchant simulator</button><button class="btn sm ghost" id="simRefresh">Refresh requests</button>
+<div class="rowbtns"><button class="btn sm" id="simRun">Run merchant simulator</button><button class="btn sm" id="simRunAll">Run all 10 (honest + fraudulent)</button><button class="btn sm ghost" id="simRefresh">Refresh requests</button>
 <span class="tag n" id="realtimeTag">REALTIME: CONNECTING</span></div>
 <div class="result" id="simResult"></div><ul class="feed" id="mandateRequests"><li>No mandate requests yet — run a merchant simulator.</li></ul></div>
 <div class="panel"><h3>Pay merchant account (cross-account, realtime)</h3>

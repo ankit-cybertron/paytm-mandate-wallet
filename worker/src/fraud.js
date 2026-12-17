@@ -1,9 +1,12 @@
 // Merchant simulators + mandate-request fraud model (SIMULATED).
 // A simulator is an external merchant/biller asking the household mandate to
-// pay. The model only scores and gates the request: GREEN/AMBER wait for a
-// human approval under that role's transaction rules, BLACK and duplicates
+// pay. Every request runs the SecondGate firewall (secondgate.js): 16 hard
+// gates, then a risk model on survivors, then conformal abstention at
+// alpha=2% (PASS=GREEN, ESCALATE=AMBER, BLOCK=BLACK/BLOCKED_DUPLICATE).
+// GREEN/AMBER wait for human approval under role rules; BLACK and duplicates
 // are auto-blocked with no approve path. Nothing here debits anyone.
-export const FRAUD_MODEL_VERSION = 'lifafa-fraud-gates-v1';
+import { secondGateEvaluate, SECONDGATE_VERSION } from './secondgate.js';
+export const FRAUD_MODEL_VERSION = 'lifafa-secondgate-v1';
 
 export const DEFAULT_MANDATE_CONTEXT = Object.freeze({
   monthly_cap_paise: 600_000, // ₹6,000
@@ -78,27 +81,30 @@ export function evaluateMandateRequest(req, { mandate = DEFAULT_MANDATE_CONTEXT,
   }
   if (signals.arrears_unclear) add('ARREARS_UNCLEAR', 20, 'Arrears breakup is unclear; needs separate review.');
 
-  const risk_score = Math.min(100, reasons.reduce((a, r) => a + r.points, 0));
-  let verdict = 'GREEN';
-  if (duplicate && risk_score < 70) verdict = 'BLOCKED_DUPLICATE';
-  else if (risk_score >= 45) verdict = 'BLACK';
-  else if (risk_score >= 18) verdict = 'AMBER';
+  const features = {
+    named_biller: !!biller,
+    amount_ratio_to_expected: ratio === null ? null : Math.round(ratio * 100) / 100,
+    cap_utilisation: capUtilisation === null ? null : Math.round(capUtilisation * 100) / 100,
+    velocity_1h: velocity, duplicate_period: duplicate,
+    structuring: capUtilisation !== null && capUtilisation > 0.95 && capUtilisation <= 1 && velocity >= 3,
+    signals: { refund_redirect: !!signals.refund_redirect, biller_mismatch: !!signals.biller_mismatch,
+      injection_suspected: !!signals.injection_suspected, arrears_unclear: !!signals.arrears_unclear },
+  };
+  // SecondGate decides: hard gates -> risk model (survivors) -> conformal
+  // abstention at alpha=2%. The weighted reasons above stay as explanation.
+  const sg = secondGateEvaluate(req, { biller, mandate, duplicate, velocity, ratio, signals, features });
+  const verdict = sg.verdict;
+  const risk_score = sg.risk !== null ? Math.round(sg.risk * 100)
+    : Math.min(100, Math.max(45, reasons.reduce((a, r) => a + r.points, 0)));
   if (!reasons.length) reasons.push({ code: 'NAMED_BILLER_OK', points: 0, detail: 'Named payee, within cap, usual amount, no duplicate or attack signals.' });
 
   return {
-    verdict, risk_score, reasons,
-    features: {
-      named_biller: !!biller,
-      amount_ratio_to_expected: ratio === null ? null : Math.round(ratio * 100) / 100,
-      cap_utilisation: capUtilisation === null ? null : Math.round(capUtilisation * 100) / 100,
-      velocity_1h: velocity, duplicate_period: duplicate,
-      signals: { refund_redirect: !!signals.refund_redirect, biller_mismatch: !!signals.biller_mismatch,
-        injection_suspected: !!signals.injection_suspected, arrears_unclear: !!signals.arrears_unclear },
-    },
-    model_version: FRAUD_MODEL_VERSION,
-    decision: verdict === 'GREEN' ? 'Eligible for approval under the approver role rules.'
-      : verdict === 'AMBER' ? 'Held for separate explicit approval by the primary/business owner; spouse cannot approve AMBER.'
-      : 'Auto-blocked. No approve path; ₹0 debited.',
+    verdict, risk_score, reasons, features,
+    secondgate: sg,
+    model_version: FRAUD_MODEL_VERSION + ' + ' + SECONDGATE_VERSION,
+    decision: sg.explanation + (verdict === 'GREEN' ? ' Eligible for approval under the approver role rules.'
+      : verdict === 'AMBER' ? ' Held for separate explicit approval by the primary/business owner; spouse cannot approve AMBER.'
+      : ' Auto-blocked. No approve path; ₹0 debited.'),
     simulated: true,
   };
 }

@@ -912,7 +912,7 @@ function renderMandateRequests(rows){
   const el=$('#mandateRequests');if(!el)return;
   el.innerHTML=rows&&rows.length?rows.map(r=>`<li><span class="dot ${r.verdict==='GREEN'?'c':r.verdict==='AMBER'?'a':'r'}"></span><span>
     <b>${esc(r.merchant_name)}</b> ${inr(r.amount_paise/100)} · ${verdictTag(r.verdict)} risk ${r.risk_score}/100 · ${esc(r.status)}<br>
-    <small>${esc(r.reasons.map(x=>x.code+' (+'+x.points+'): '+x.detail).join(' '))} ${esc(r.decision||'')}</small>
+    <small>${r.secondgate?esc('SecondGate '+r.secondgate.decision+' · gates '+r.secondgate.gates_passed+'/'+r.secondgate.gates_total+(r.secondgate.failed_gates.length?' · failed '+r.secondgate.failed_gates.join(', '):'')+(r.secondgate.risk!==null?' · risk '+r.secondgate.risk+' vs α=2% threshold '+Number(r.secondgate.threshold).toFixed(4):' · blocked before risk model'))+'<br>':''}${esc(r.reasons.map(x=>x.code+' (+'+x.points+'): '+x.detail).join(' '))} ${esc(r.decision||'')}</small>
     ${r.status==='PENDING_APPROVAL'&&canDo('mandate-request:approve')?`<br><button class="btn sm" data-mreq-approve="${esc(r.id)}">Approve &amp; pay</button>
     <button class="btn sm ghost" data-mreq-reject="${esc(r.id)}">Reject</button>`:''}
     ${r.status==='BLOCKED'?'<br><small><b>Auto-blocked — no approve button. ₹0 debited.</b></small>':''}</span></li>`).join('')
@@ -929,6 +929,12 @@ if(simRunBtn)simRunBtn.addEventListener('click',async()=>{
   const j=await rbacFetch('/api/simulators/run',{method:'POST',body:JSON.stringify({simulator_id:$('#simSelect').value})});
   show('#simResult',j&&j.ok?'Simulator request '+j.data.request.id+': '+j.data.request.verdict+' · risk '+j.data.request.risk_score+'/100 · '+j.data.request.decision
     :'✕ '+((j&&j.error&&j.error.message)||'Backend not connected here.'),j&&j.ok?(j.data.request.status==='BLOCKED'?'bad':j.data.request.verdict==='AMBER'?'warn':'ok'):'bad');
+  pollRealtime(true)});
+const simRunAllBtn=$('#simRunAll');
+if(simRunAllBtn)simRunAllBtn.addEventListener('click',async()=>{
+  const j=await rbacFetch('/api/simulators/run-all',{method:'POST',body:JSON.stringify({})});
+  show('#simResult',j&&j.ok?'SecondGate batch: '+j.data.summary.total+' requests · GREEN '+j.data.summary.green+' · AMBER '+j.data.summary.amber+' · BLACK '+j.data.summary.black+' · duplicate '+j.data.summary.blocked_duplicate+' · '+inr(j.data.summary.amount_blocked_paise/100)+' blocked, ₹0 debited on blocked.'
+    :'✕ '+((j&&j.error&&j.error.message)||'Backend not connected here.'),j&&j.ok?'warn':'bad');
   pollRealtime(true)});
 const simRefreshBtn=$('#simRefresh');if(simRefreshBtn)simRefreshBtn.addEventListener('click',()=>pollRealtime(true));
 

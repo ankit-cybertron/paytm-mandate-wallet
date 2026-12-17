@@ -167,6 +167,34 @@ function createTransfer(reg, sess, { to, amount, note, idempotency_key, now, sou
   return { transfer };
 }
 
+// One merchant-simulator mandate request through SecondGate + audit.
+// Returns {req} or {error:{status,code,message}}.
+function runSimulator(reg, sess, profile, targetEmail, body, now, priorRequests = null) {
+  const target = reg.accounts[targetEmail];
+  if (!target || !['household', 'business'].includes(target.role))
+    return { error: { status: 422, code: 'INVALID_TARGET', message: 'Mandate requests target a household/business account.' } };
+  const runNo = reg.mandate_requests.filter((r) => r.simulator_id === profile.id).length + 1;
+  const req = { id: 'mreq_' + crypto.randomUUID().slice(0, 8), simulator_id: profile.id,
+    merchant_id: profile.merchant_id, merchant_name: profile.display_name, merchant_email: profile.merchant_email,
+    kind: profile.kind, target_email: targetEmail, biller_id: profile.biller_id,
+    amount_paise: Math.round(Number(body.amount_paise)) > 0 ? Math.round(Number(body.amount_paise)) : profile.amount_paise,
+    expected_paise: profile.expected_paise, period: String(body.period || profile.period),
+    bill_id: String(body.bill_id || (profile.id + '-' + profile.period + '-' + runNo)),
+    duplicate_period: !!profile.duplicate_period, burst_count_1h: profile.burst_count_1h || 0,
+    signals: profile.signals || {}, bill_text: profile.bill_text || null, note: profile.note,
+    status: 'PENDING_APPROVAL', created_at: now, created_by: sess.email, simulated: true };
+  Object.assign(req, evaluateMandateRequest(req, { priorRequests: priorRequests ?? reg.mandate_requests, now }));
+  if (['BLACK', 'BLOCKED_DUPLICATE'].includes(req.verdict)) req.status = 'BLOCKED';
+  reg.mandate_requests.unshift(req); bump(reg);
+  const sg = req.secondgate;
+  const sgDetail = 'SecondGate ' + sg.decision + ' stage=' + sg.stage + ' gates=' + sg.gates_passed + '/' + sg.gates_total
+    + (sg.failed_gates.length ? ' failed=' + sg.failed_gates.join(',') : '')
+    + (sg.risk !== null ? ' risk=' + sg.risk + ' alpha=' + sg.alpha + ' threshold=' + sg.threshold.toFixed(4) : '');
+  audit(reg, sess.email, sess.role, 'simulator.run', profile.id + ' -> ' + targetEmail + ' ' + req.verdict + ' risk ' + req.risk_score + ' · ' + sgDetail, req.status === 'BLOCKED' ? 'blocked' : 'ok');
+  audit(reg, targetEmail, target.role, 'mandate_request.received', req.id + ' ' + profile.display_name + ' ₹' + (req.amount_paise / 100) + ' ' + req.verdict + ' · ' + sgDetail, req.status === 'BLOCKED' ? 'blocked' : 'ok');
+  return { req };
+}
+
 // Pure-ish registry operations (reg mutated; caller persists). Async for hashing.
 export async function rbacOp(reg, { method, path, body = {}, authToken = null, now = Date.now(), query = {} }) {
   migrateRegistry(reg);
@@ -294,31 +322,35 @@ export async function rbacOp(reg, { method, path, body = {}, authToken = null, n
   if (method === 'GET' && path === '/api/simulators/merchants') {
     return ok(200, { simulators: MERCHANT_SIMULATORS, version: reg.version, simulated: true });
   }
-  if (method === 'POST' && path === '/api/simulators/run') {
+  if (method === 'POST' && (path === '/api/simulators/run' || path === '/api/simulators/run-all')) {
     if (!can(sess.role, 'simulator:run')) return deny(403, 'FORBIDDEN', 'Role ' + sess.role + ' cannot run merchant simulators.');
-    const profile = MERCHANT_SIMULATORS.find((x) => x.id === body.simulator_id) || MERCHANT_SIMULATORS[0];
     const targetEmail = String(body.target_email || (['household', 'spouse', 'business'].includes(sess.role)
       ? walletOwner(reg, reg.accounts[sess.email]).email : 'demo@lifafa.in')).trim().toLowerCase();
-    const target = reg.accounts[targetEmail];
-    if (!target || !['household', 'business'].includes(target.role))
-      return deny(422, 'INVALID_TARGET', 'Mandate requests target a household/business account.');
-    const runNo = reg.mandate_requests.filter((r) => r.simulator_id === profile.id).length + 1;
-    const req = { id: 'mreq_' + crypto.randomUUID().slice(0, 8), simulator_id: profile.id,
-      merchant_id: profile.merchant_id, merchant_name: profile.display_name, merchant_email: profile.merchant_email,
-      kind: profile.kind, target_email: targetEmail, biller_id: profile.biller_id,
-      amount_paise: Math.round(Number(body.amount_paise)) > 0 ? Math.round(Number(body.amount_paise)) : profile.amount_paise,
-      expected_paise: profile.expected_paise, period: String(body.period || profile.period),
-      bill_id: String(body.bill_id || (profile.id + '-' + profile.period + '-' + runNo)),
-      duplicate_period: !!profile.duplicate_period, burst_count_1h: profile.burst_count_1h || 0,
-      signals: profile.signals || {}, bill_text: profile.bill_text || null, note: profile.note,
-      status: 'PENDING_APPROVAL', created_at: now, created_by: sess.email, simulated: true };
-    const evaluation = evaluateMandateRequest(req, { priorRequests: reg.mandate_requests, now });
-    Object.assign(req, evaluation);
-    if (['BLACK', 'BLOCKED_DUPLICATE'].includes(req.verdict)) req.status = 'BLOCKED';
-    reg.mandate_requests.unshift(req); bump(reg);
-    audit(reg, sess.email, sess.role, 'simulator.run', profile.id + ' -> ' + targetEmail + ' ' + req.verdict + ' risk ' + req.risk_score, req.status === 'BLOCKED' ? 'blocked' : 'ok');
-    audit(reg, targetEmail, target.role, 'mandate_request.received', req.id + ' ' + profile.display_name + ' ₹' + (req.amount_paise / 100) + ' ' + req.verdict, req.status === 'BLOCKED' ? 'blocked' : 'ok');
-    return ok(201, { request: req, version: reg.version });
+    if (path === '/api/simulators/run') {
+      const profile = MERCHANT_SIMULATORS.find((x) => x.id === body.simulator_id) || MERCHANT_SIMULATORS[0];
+      const out = runSimulator(reg, sess, profile, targetEmail, body, now);
+      if (out.error) return deny(out.error.status, out.error.code, out.error.message);
+      return ok(201, { request: out.req, version: reg.version });
+    }
+    // Batch: every merchant simulator (honest + fraudulent) through SecondGate.
+    const requests = [];
+    const priorSnapshot = [...reg.mandate_requests]; // judge each simulator vs pre-batch state
+    for (const profile of MERCHANT_SIMULATORS) {
+      const out = runSimulator(reg, sess, profile, targetEmail, {}, now, priorSnapshot);
+      if (out.error) return deny(out.error.status, out.error.code, out.error.message);
+      requests.push(out.req);
+    }
+    const count = (v) => requests.filter((r) => r.verdict === v).length;
+    const summary = { total: requests.length, green: count('GREEN'), amber: count('AMBER'),
+      black: count('BLACK'), blocked_duplicate: count('BLOCKED_DUPLICATE'),
+      blocked_total: requests.filter((r) => r.status === 'BLOCKED').length,
+      pending_approval: requests.filter((r) => r.status === 'PENDING_APPROVAL').length,
+      amount_blocked_paise: requests.filter((r) => r.status === 'BLOCKED').reduce((a, r) => a + r.amount_paise, 0) };
+    audit(reg, sess.email, sess.role, 'simulator.run_all',
+      summary.total + ' requests -> ' + targetEmail + ': GREEN ' + summary.green + ' AMBER ' + summary.amber
+      + ' BLACK ' + summary.black + ' DUP ' + summary.blocked_duplicate + ' (SecondGate alpha=2%)', 'ok');
+    bump(reg);
+    return ok(201, { requests, summary, version: reg.version });
   }
   if (method === 'GET' && path === '/api/mandate-requests') {
     const owner = walletOwner(reg, reg.accounts[sess.email]);
