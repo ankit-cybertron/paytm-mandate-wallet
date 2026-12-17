@@ -25,7 +25,9 @@ function wireForm(id,fn){const f=document.getElementById(id);if(f)f.addEventList
 function showResult(id,msg,cls){const r=document.getElementById(id);if(r){r.className='result show '+cls;r.textContent=msg;r.scrollIntoView({block:'nearest',behavior:'smooth'})}}
 const emailOk=v=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v);
 function setIdentity({name,email,type}){const prev=(localStorage.getItem('mw_user')||'').toLowerCase();
-  if(prev&&prev!==email.toLowerCase()){try{sessionStorage.removeItem('lifafa_state_v1')}catch(e){}}
+  const sharedPair=new Set(['demo@lifafa.in','spouse@lifafa.in']);
+  const sameSharedAccount=sharedPair.has(prev)&&sharedPair.has(email.toLowerCase());
+  if(prev&&prev!==email.toLowerCase()&&!sameSharedAccount){try{sessionStorage.removeItem('lifafa_state_v1')}catch(e){}}
   localStorage.setItem('mw_user',email);localStorage.setItem('mw_name',name);
   localStorage.setItem('mw_type',type||'household');localStorage.setItem('mw_session','1')}
 wireForm('loginForm',f=>{const em=f.email.value.trim().toLowerCase(),pw=f.password.value;
@@ -45,6 +47,10 @@ if(demoBtn)demoBtn.addEventListener('click',()=>{
 const consumerBtn=document.getElementById('consumerDemo');
 if(consumerBtn)consumerBtn.addEventListener('click',()=>{
   setIdentity({name:'Ankit Kumar Tiwari',email:'demo@lifafa.in',type:'household'});
+  location.href='app.html#payments'});
+const spouseBtn=document.getElementById('spouseDemo');
+if(spouseBtn)spouseBtn.addEventListener('click',()=>{
+  setIdentity({name:'Spouse (shared household)',email:'spouse@lifafa.in',type:'spouse'});
   location.href='app.html#payments'});
 const merchantBtn=document.getElementById('merchantDemo');
 if(merchantBtn)merchantBtn.addEventListener('click',()=>{

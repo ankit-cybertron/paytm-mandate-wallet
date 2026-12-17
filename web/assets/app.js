@@ -14,7 +14,11 @@ if(localStorage.getItem('mw_session')!=='1'||!ACCOUNT_EMAIL){
   location.replace('login.html?next=app.html'+(location.hash||''));
   return; // redirecting to sign in; halt without an uncaught exception
 }
-function householdFor(email){let h=0;for(const c of email)h=((h*31)+c.charCodeAt(0))>>>0;
+const SHARED_OWNER={'spouse@lifafa.in':'demo@lifafa.in'};
+const OWNER_EMAIL=SHARED_OWNER[ACCOUNT_EMAIL]||ACCOUNT_EMAIL;
+const DEMO_EMAILS=new Set(['demo@lifafa.in','spouse@lifafa.in','merchant@lifafa.in','business@lifafa.in','admin@lifafa.in','viewer@lifafa.in','operator@lifafa.in']);
+const DEMO_KYC_PRESET=DEMO_EMAILS.has(ACCOUNT_EMAIL);
+function householdFor(email){email=SHARED_OWNER[email]||email;let h=0;for(const c of email)h=((h*31)+c.charCodeAt(0))>>>0;
   return 'household-'+h.toString(36)+'-'+email.replace(/[^a-z0-9]+/g,'-').slice(0,28)}
 const S={api:false,seq:0,household:householdFor(ACCOUNT_EMAIL),accountEmail:ACCOUNT_EMAIL,
   balance:0,kyc:false,mandate:false,cap:6000,pendingTotal:0,pendingText:'',pendingIds:[],
@@ -24,7 +28,7 @@ const S={api:false,seq:0,household:householdFor(ACCOUNT_EMAIL),accountEmail:ACCO
   signed:false,kycStage:0,liveIdx:0,email:'',frameChecks:null,receiptKeys:[]};
 const STORE_KEY='lifafa_state_v1';
 function saveState(){try{sessionStorage.setItem(STORE_KEY,JSON.stringify({
-  owner:S.accountEmail,balance:S.balance,kyc:S.kyc,mandate:S.mandate,cap:S.cap,
+  owner:OWNER_EMAIL,balance:S.balance,kyc:S.kyc,mandate:S.mandate,cap:S.cap,
   pendingTotal:S.pendingTotal,pendingText:S.pendingText,pendingIds:S.pendingIds,
   emailVerified:S.emailVerified,verifiedEmail:S.verifiedEmail,panOk:S.panOk,
   bankOk:S.bankOk,faceOk:S.faceOk,liveOk:S.liveOk,ledger:S.ledger,lastHash:S.lastHash,
@@ -101,13 +105,14 @@ function syncKpis(){$('#kpiBal').textContent=inr(S.balance);$('#kpiKyc').textCon
   capSub('#mOnboardCopy',m.onboarded?'Kirana demo store onboarded. Merchant KYC verified; settlement bank locked to merchant-own-bank.'
     :'Kirana demo store. Onboarding verifies merchant KYC and locks the settlement bank before any receipt can settle.');
   syncGates()}
-function syncGates(){const payReady=S.kyc&&S.mandate&&(typeof canDo!=='function'||canDo('mandate:write'));
+function syncGates(){const payReady=S.kyc&&S.mandate;
+  const can=p=>typeof canDo!=='function'||canDo(p);
   const set=(id,on)=>{const el=$(id);if(el)el.disabled=!on};
-  set('#mandateBtn',S.kyc&&!S.mandate);set('#beneBtn',payReady);
-  set('#loadBtn',payReady);set('#proposeBtn',payReady);
-  set('#signBtn',payReady&&S.pendingTotal>0&&S.balance>=S.pendingTotal);
-  set('#dupBtn',payReady&&S.signed);set('#amberBtn',payReady);set('#blackBtn',payReady);
-  set('#revokeBtn',S.mandate);set('#exitBtn',S.kyc&&(S.balance>0||S.mandate));
+  set('#mandateBtn',S.kyc&&!S.mandate&&can('mandate:write'));set('#beneBtn',payReady&&can('beneficiary:write'));
+  set('#loadBtn',payReady&&can('purse:load'));set('#proposeBtn',payReady&&can('bill:propose'));
+  set('#signBtn',payReady&&can('batch:sign')&&S.pendingTotal>0&&S.balance>=S.pendingTotal);
+  set('#dupBtn',payReady&&can('bill:propose')&&S.signed);set('#amberBtn',payReady&&can('bill:propose'));set('#blackBtn',payReady&&can('bill:propose'));
+  set('#revokeBtn',S.mandate&&can('mandate:revoke'));set('#exitBtn',S.kyc&&can('purse:exit')&&(S.balance>0||S.mandate));
   const merchWrite=typeof canDo!=='function'||canDo('merchant:write');
   set('#mOnboard',merchWrite&&!S.merchant.onboarded);set('#mTxns',merchWrite&&S.merchant.onboarded&&!S.merchant.txns);
   set('#mDup',merchWrite&&S.merchant.txns);set('#mDispute',S.merchant.txns&&!S.merchant.disputed);
@@ -171,7 +176,7 @@ function setApi(on,pill,info){const p=$('#backendPill');
   $('#apiInfo').textContent=info||(on?'/api/health OK — API primary':'No /api/* here — labelled simulated model runs the same gates');
   $('#apiTag').textContent=on?'CONNECTED':'SIMULATED';$('#apiTag').className='tag '+(on?'g':'a')}
 async function api(path,payload){if(!S.api)return null;
-  try{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':'saas-'+(++S.seq)+'-'+path,...(S.token?{Authorization:'Bearer '+S.token}:{})},
+  try{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':'saas-'+(++S.seq)+'-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10)+'-'+path,...(S.token?{Authorization:'Bearer '+S.token}:{})},
     body:JSON.stringify({household_id:S.household,...payload})});return await r.json().catch(()=>null)}
   catch(e){S.api=false;setApi(false);toast('Backend dropped — labelled simulated model continues');return null}}
 /* ---------- Email OTP (Resend) ---------- */
@@ -442,8 +447,8 @@ $('#beneBtn').addEventListener('click',async()=>{if(needMandate())return;
   const con=await api('/api/beneficiary/consent',{beneficiary_id:'beneficiary-demo-1'});
   if(con&&!apiOk(con)&&!/Cannot consent from state ACTIVE/i.test(apiErr(con)))
     return show('#mandateResult','✕ Beneficiary consent refused: '+apiErr(con),'bad');
-  show('#mandateResult','✓ Spouse invited and consented (simulated): view + request only. Cannot load, sign or withdraw. Parents excluded.','info');
-  await receipt('BENEFICIARY_VIEW','Spouse view-only · parents excluded',0,{once:'BENEFICIARY_VIEW'});syncGates()});
+  show('#mandateResult','✓ Spouse access active on this same account (simulated): shared balance, ₹2,000/txn and ₹5,000/day sub-limit, GREEN mandate approvals only. Cannot load, batch-sign, revoke or withdraw. Parents excluded. Open Spouse demo in another browser to use it.','info');
+  await receipt('BENEFICIARY_SHARED','Spouse shared account · sub-limit · parents excluded',0,{once:'BENEFICIARY_VIEW'});syncGates()});
 $('#loadBtn').addEventListener('click',async()=>{if(needMandate())return;
   const amt=Number($('#loadAmt').value),src=$('#loadSrc').value;
   if(src!=='own-bank')return show('#loadResult','✕ Refused: loads accept only your own verified bank (penny-drop locked).','bad');
@@ -681,7 +686,7 @@ $('#resetBtn').addEventListener('click',async()=>{
 /* ---------- settings ---------- */
 function loadProfile(){const name=localStorage.getItem('mw_name')||'Demo user';
   const email=ACCOUNT_EMAIL;
-  const type=['household','merchant','business'].includes(localStorage.getItem('mw_type'))?localStorage.getItem('mw_type'):'household';
+  const type=['household','spouse','merchant','business'].includes(localStorage.getItem('mw_type'))?localStorage.getItem('mw_type'):'household';
   $('#userName').textContent=name;$('#userMeta').textContent=email+' · '+type[0].toUpperCase()+type.slice(1);
   $('#setName').value=name;$('#setEmail').value=email;$('#setType').value=type;
   if(email&&email!=='demo@lifafa.in'&&!$('#emAddr').value)$('#emAddr').value=email;
@@ -738,7 +743,7 @@ $('#appHelpSearch').addEventListener('input',e=>{const q=e.target.value.toLowerC
 /* ---------- init ---------- */
 function restoreState(){let d=null;try{d=JSON.parse(sessionStorage.getItem(STORE_KEY)||'null')}catch(e){}
   if(!d)return false;
-  if(d.owner&&d.owner!==S.accountEmail){clearState();return false}
+  if(d.owner&&d.owner!==OWNER_EMAIL&&!(SHARED_OWNER[d.owner]===OWNER_EMAIL)){clearState();return false}
   Object.assign(S,{balance:d.balance||0,kyc:!!d.kyc,mandate:!!d.mandate,
     cap:Math.min(6000,Math.max(1000,d.cap||6000)),
     pendingTotal:d.pendingTotal||0,pendingText:d.pendingText||'',pendingIds:d.pendingIds||[],
@@ -782,28 +787,44 @@ function restoreState(){let d=null;try{d=JSON.parse(sessionStorage.getItem(STORE
   return true}
 
 /* ---------- RBAC: separate accounts/sessions, API-enforced permissions ---------- */
-const RBAC_PERMS={household:['kyc:write','mandate:write','purse:load','bill:propose','batch:sign','mandate:revoke','purse:exit','beneficiary:write','audit:read','state:read'],
-merchant:['kyc:write','merchant:write','merchant:settle','merchant:dispute','audit:read','state:read'],
-business:['kyc:write','mandate:write','purse:load','bill:propose','batch:sign','mandate:revoke','purse:exit','beneficiary:write','merchant:write','merchant:settle','merchant:dispute','audit:read','state:read','team:read'],
+const RBAC_PERMS={household:['kyc:write','mandate:write','purse:load','bill:propose','batch:sign','mandate:revoke','purse:exit','beneficiary:write','audit:read','state:read','transfer:create','mandate-request:approve','simulator:run'],
+spouse:['bill:propose','audit:read','state:read','transfer:create','mandate-request:approve','simulator:run'],
+merchant:['kyc:write','merchant:write','merchant:settle','merchant:dispute','audit:read','state:read','transfer:settle','simulator:run'],
+business:['kyc:write','mandate:write','purse:load','bill:propose','batch:sign','mandate:revoke','purse:exit','beneficiary:write','merchant:write','merchant:settle','merchant:dispute','audit:read','state:read','team:read','transfer:create','transfer:settle','mandate-request:approve','simulator:run'],
 admin:['*'],viewer:['audit:read','state:read'],
-operator:['audit:read','state:read','kyc:review','merchant:dispute','merchant:quarantine','team:read']};
-const DEMO_ROLES=[['household','demo@lifafa.in','Ankit Kumar Tiwari'],['merchant','merchant@lifafa.in','FreshBasket Merchant'],
+operator:['audit:read','state:read','kyc:review','merchant:dispute','merchant:quarantine','team:read','simulator:run']};
+const TXN_RULES_UI={household:'₹10,000/txn · ₹25,000/day · approve GREEN+AMBER',spouse:'Shared balance · ₹2,000/txn · ₹5,000/day · GREEN only',
+merchant:'Receive + settle only · cannot pay',business:'₹50,000/txn · ₹2,00,000/day · pay + settle',
+admin:'Cannot move money',operator:'Review/quarantine · cannot move money',viewer:'Read-only'};
+const DEMO_ROLES=[['household','demo@lifafa.in','Ankit Kumar Tiwari'],['spouse','spouse@lifafa.in','Spouse (shared household)'],['merchant','merchant@lifafa.in','FreshBasket Merchant'],
 ['business','business@lifafa.in','Quantified Minds Business'],['admin','admin@lifafa.in','Lifafa Admin'],
 ['viewer','viewer@lifafa.in','Read-only Viewer'],['operator','operator@lifafa.in','Risk Operator']];
 S.role=localStorage.getItem('mw_type')||'household';S.token=sessionStorage.getItem('lifafa_token')||null;
 const canDo=p=>(RBAC_PERMS[S.role]||[]).some(x=>x==='*'||x===p);
+S.accountBalancePaise=(S.role==='household'||S.role==='spouse')?10000000:S.role==='business'?50000000:0;
+S.realtimeVersion=0;S.seenTransfers=new Set();S.seenRequests=new Set();S.realtimeReady=false;
+function renderAccount(acct){if(!acct)return;S.accountBalancePaise=acct.balance_paise;
+  const bal=inr(acct.balance_paise/100);
+  const k=$('#kpiAccount');if(k)k.textContent=bal;
+  const sub=$('#kpiAccountSub');if(sub)sub.textContent=(acct.shared_account?'Shared with primary · ':'')+
+    (acct.pending_paise?'Pending '+inr(acct.pending_paise/100)+' · ':'')+'Simulated · realtime';
+  const sb=$('#simBalance');if(sb)sb.value=bal+(acct.shared_account?' (shared)':'');
+  const sr=$('#simRules');if(sr)sr.value=TXN_RULES_UI[acct.role]||acct.role;
+  const me=$('#rbacMe');if(me&&S.token)me.textContent='Signed in as '+ACCOUNT_EMAIL+' · role '+S.role+' · balance '+bal+
+    (acct.shared_account?' · shared account with '+acct.shared_with:'')+' · realtime v'+S.realtimeVersion}
 async function rbacFetch(path,opts={}){try{const r=await fetch(path,{headers:{'Content-Type':'application/json',...(S.token?{Authorization:'Bearer '+S.token}:{})},...opts});
   return await r.json().catch(()=>null)}catch(e){return null}}
 async function rbacLogin(){
   const j=await rbacFetch('/api/auth/login',{method:'POST',body:JSON.stringify({email:ACCOUNT_EMAIL,name:localStorage.getItem('mw_name')||'',role:S.role,demo:true,label:navigator.userAgent.slice(0,40)})});
   if(j&&j.ok&&j.data.token){S.token=j.data.token;S.role=j.data.account.role;S.accountId=j.data.account.account_id;
+    S.realtimeVersion=j.data.version||0;renderAccount(j.data.account);
     sessionStorage.setItem('lifafa_token',S.token);localStorage.setItem('mw_type',S.role)}
   applyRole();renderRbac()}
 function applyRole(){
   const badge=$('#sideRole');if(badge)badge.textContent='ROLE: '+S.role.toUpperCase();
   const meta=$('#userMeta');if(meta)meta.textContent=ACCOUNT_EMAIL+' · '+S.role[0].toUpperCase()+S.role.slice(1);
   // Nav visibility by role (API still enforces; this is UX, not security)
-  const nav={kyc:canDo('kyc:write')||canDo('kyc:review'),payments:canDo('mandate:write')||S.role==='viewer',
+  const nav={kyc:canDo('kyc:write')||canDo('kyc:review')||S.role==='spouse',payments:canDo('mandate:write')||canDo('transfer:create')||S.role==='viewer',
     merchant:canDo('merchant:write')||canDo('merchant:dispute')||S.role==='viewer'||S.role==='business',
     audit:canDo('audit:read')};
   $$('#sideNav button').forEach(b=>{if(b.dataset.view in nav)b.style.display=nav[b.dataset.view]?'':'none'});
@@ -819,10 +840,13 @@ async function renderRbac(){
       if(S.token)await rbacFetch('/api/auth/logout',{method:'POST',body:'{}'});
       localStorage.setItem('mw_user',email);localStorage.setItem('mw_name',name);
       localStorage.setItem('mw_type',role);localStorage.setItem('mw_session','1');
-      sessionStorage.removeItem('lifafa_token');clearState();location.href='app.html#overview'});
+      sessionStorage.removeItem('lifafa_token');
+      const sharedPair=new Set(['demo@lifafa.in','spouse@lifafa.in']);
+      if(!(sharedPair.has(ACCOUNT_EMAIL)&&sharedPair.has(email)))clearState();
+      location.href='app.html#overview'});
     sw.appendChild(b)});
   const mx=$('#rbacMatrix');
-  if(mx)mx.innerHTML=Object.entries(RBAC_PERMS).map(([r,ps])=>`<tr><td><b>${r}</b>${r===S.role?' (you)':''}</td><td>${ps.join(', ')}</td></tr>`).join('');
+  if(mx)mx.innerHTML=Object.entries(RBAC_PERMS).map(([r,ps])=>`<tr><td><b>${r}</b>${r===S.role?' (you)':''}<br><small>${esc(TXN_RULES_UI[r]||'')}</small></td><td>${ps.join(', ')}</td></tr>`).join('');
   const sj=await rbacFetch('/api/auth/sessions');
   const sl=$('#rbacSessions');
   if(sl)sl.innerHTML=sj&&sj.ok?sj.data.sessions.map(x=>`<li><span class="dot ${x.revoked?'r':'c'}"></span><span><b>${esc(x.id)}</b> ${esc(x.label)} · ${new Date(x.created_at).toLocaleTimeString()}${x.revoked?' · revoked':''}</span></li>`).join('')||'<li>No sessions.</li>'
@@ -843,40 +867,129 @@ const rbacAuditBtn=$('#rbacAuditRefresh');
 if(rbacAuditBtn)rbacAuditBtn.addEventListener('click',renderRbacAudit);
 
 
-/* ---------- cross-account consumer -> merchant transfers ---------- */
-async function renderTransfers(){
+/* ---------- cross-account transfers + merchant simulators + realtime ---------- */
+function transferLi(t,incoming){return `<li><span class="dot ${t.status==='SETTLED'?'c':'a'}"></span><span><b>${esc(t.id)}</b> ${inr(t.amount_paise/100)} ${incoming?'from '+esc(t.from)+' ('+esc(t.from_role)+')':'→ '+esc(t.to)} · ${esc(t.status)} · ${esc(t.note)} ${incoming&&t.status!=='SETTLED'&&canDo('transfer:settle')?`<button class="btn sm" data-settle="${esc(t.id)}">Settle to own bank</button>`:''}</span></li>`}
+function bindSettleButtons(){$$('#xferInbox [data-settle]').forEach(b=>b.addEventListener('click',async()=>{
+  const r=await rbacFetch('/api/transfer/settle',{method:'POST',body:JSON.stringify({id:b.dataset.settle})});
+  show('#xferInResult',r&&r.ok?'✓ Settled '+r.data.transfer.id+' to own verified bank. Consumer browser updates in realtime.':'✕ '+((r&&r.error&&r.error.message)||'Backend not connected.'),r&&r.ok?'ok':'bad');
+  if(r&&r.ok){renderAccount(r.data.account);await receipt('TRANSFER_SETTLED',r.data.transfer.id+' from '+r.data.transfer.from,r.data.transfer.amount_paise/100)}
+  pollRealtime(true)}))}
+async function renderTransfers(data){
   const out=$('#xferOutbox'),inn=$('#xferInbox');
-  if(out){const j=await rbacFetch('/api/transfer/outbox');
-    out.innerHTML=j&&j.ok?j.data.transfers.map(t=>`<li><span class="dot ${t.status==='SETTLED'?'c':'a'}"></span><span><b>${esc(t.id)}</b> ${inr(t.amount_paise/100)} → ${esc(t.to)} · ${esc(t.status)} · ${esc(t.note)}</span></li>`).join('')||'<li>No payments sent yet.</li>'
-      :'<li>Sign in via the API to see sent payments.</li>'}
-  if(inn){const j=await rbacFetch('/api/transfer/inbox');
-    inn.innerHTML=j&&j.ok?j.data.transfers.map(t=>`<li><span class="dot ${t.status==='SETTLED'?'c':'a'}"></span><span><b>${esc(t.id)}</b> ${inr(t.amount_paise/100)} from ${esc(t.from)} · ${esc(t.status)} · ${esc(t.note)} ${t.status!=='SETTLED'&&canDo('transfer:settle')?`<button class="btn sm" data-settle="${esc(t.id)}">Settle to own bank</button>`:''}</span></li>`).join('')||'<li>No incoming payments yet — pay from the Consumer demo.</li>'
-      :'<li>Sign in via the API to see incoming payments.</li>';
-    $$('#xferInbox [data-settle]').forEach(b=>b.addEventListener('click',async()=>{
-      const r=await rbacFetch('/api/transfer/settle',{method:'POST',body:JSON.stringify({id:b.dataset.settle})});
-      show('#xferInResult',r&&r.ok?'✓ Settled '+r.data.transfer.id+' to own verified bank.':'✕ '+((r&&r.error&&r.error.message)||'Backend not connected.'),r&&r.ok?'ok':'bad');
-      if(r&&r.ok)await receipt('TRANSFER_SETTLED',r.data.transfer.id+' from '+r.data.transfer.from,r.data.transfer.amount_paise/100);
-      renderTransfers();renderRbacAudit()}))}}
+  if(!data){const [o,i]=await Promise.all([rbacFetch('/api/transfer/outbox'),rbacFetch('/api/transfer/inbox')]);
+    data={outbox:o&&o.ok?o.data.transfers:null,inbox:i&&i.ok?i.data.transfers:null};
+    if(o&&o.ok)renderAccount(o.data.account);if(i&&i.ok)renderAccount(i.data.account)}
+  if(out)out.innerHTML=data.outbox?data.outbox.map(t=>transferLi(t,false)).join('')||'<li>No payments sent yet.</li>'
+    :'<li>Sign in via the API to see sent payments.</li>';
+  if(inn){inn.innerHTML=data.inbox?data.inbox.map(t=>transferLi(t,true)).join('')||'<li>No incoming payments yet — pay from the Consumer/Spouse demo in another browser.</li>'
+    :'<li>Sign in via the API to see incoming payments.</li>';bindSettleButtons()}}
 const xferPayBtn=$('#xferPay');
 if(xferPayBtn)xferPayBtn.addEventListener('click',async()=>{
-  if(!canDo('transfer:create'))return show('#xferResult','✕ Role '+S.role+' cannot pay merchants — open the Consumer demo.','bad');
+  if(!canDo('transfer:create'))return show('#xferResult','✕ Role '+S.role+' cannot pay merchants ('+(TXN_RULES_UI[S.role]||'')+') — open Consumer/Spouse/Business demo.','bad');
   const amt=Math.round(Number($('#xferAmt').value)*100);
   const j=await rbacFetch('/api/transfer',{method:'POST',body:JSON.stringify({
     to_email:$('#xferTo').value.trim(),amount_paise:amt,note:$('#xferNote').value.trim(),
-    idempotency_key:'ui-'+Date.now()})});
-  show('#xferResult',j&&j.ok?'✓ Paid '+inr(amt/100)+' to '+j.data.transfer.to+' · '+j.data.transfer.id+' · status '+j.data.transfer.status+'. Open Merchant demo in another browser to settle.'
+    idempotency_key:'ui-'+Date.now()+'-'+Math.random().toString(36).slice(2,8)})});
+  show('#xferResult',j&&j.ok?'✓ Paid '+inr(amt/100)+' to '+j.data.transfer.to+' · '+j.data.transfer.id+' · balance now '+inr(j.data.account.balance_paise/100)+'. Merchant browser sees it in realtime.'
     :'✕ '+((j&&j.error&&j.error.message)||'Backend not connected here.'),j&&j.ok?'ok':'bad');
-  if(j&&j.ok){await receipt('TRANSFER_SENT',j.data.transfer.id+' to '+j.data.transfer.to,amt/100);notify('Merchant paid',inr(amt/100)+' sent to '+j.data.transfer.to)}
-  renderTransfers()});
-const xferOutBtn=$('#xferOutRefresh');if(xferOutBtn)xferOutBtn.addEventListener('click',renderTransfers);
-const xferInBtn=$('#xferInRefresh');if(xferInBtn)xferInBtn.addEventListener('click',renderTransfers);
+  if(j&&j.ok){renderAccount(j.data.account);await receipt('TRANSFER_SENT',j.data.transfer.id+' to '+j.data.transfer.to,amt/100);notify('Merchant paid',inr(amt/100)+' sent to '+j.data.transfer.to)}
+  pollRealtime(true)});
+const xferOutBtn=$('#xferOutRefresh');if(xferOutBtn)xferOutBtn.addEventListener('click',()=>pollRealtime(true));
+const xferInBtn=$('#xferInRefresh');if(xferInBtn)xferInBtn.addEventListener('click',()=>pollRealtime(true));
 
-loadProfile();const restored=restoreState();
+/* Merchant simulators: fraudulent/honest mandate requests + fraud gates */
+const SIM_FALLBACK=[['honest-kirana','FreshBasket Kirana — honest'],['honest-utility','City Electricity — honest biller'],
+['duplicate-charger','City Electricity — duplicate charger'],['amount-inflater','City Electricity — amount inflater'],
+['refund-redirector','Supplier — refund redirector'],['unknown-biller','CryptoTopup XYZ — unknown biller'],
+['invoice-injection','Supplier — invoice injection'],['velocity-mule','FreshBasket — velocity / mule burst'],
+['settlement-redirect','Supplier — settlement redirect'],['structuring','FreshBasket — just-under-cap structuring']];
+function fillSimulators(list){const sel=$('#simSelect');if(!sel||sel.children.length)return;
+  (list&&list.length?list.map(x=>[x.id,x.display_name]):SIM_FALLBACK).forEach(([id,name])=>{
+    const o=document.createElement('option');o.value=id;o.textContent=name;sel.appendChild(o)})}
+function verdictTag(v){return v==='GREEN'?'<span class="tag g">GREEN</span>':v==='AMBER'?'<span class="tag a">AMBER</span>'
+  :'<span class="tag r">'+esc(v)+'</span>'}
+function renderMandateRequests(rows){
+  const el=$('#mandateRequests');if(!el)return;
+  el.innerHTML=rows&&rows.length?rows.map(r=>`<li><span class="dot ${r.verdict==='GREEN'?'c':r.verdict==='AMBER'?'a':'r'}"></span><span>
+    <b>${esc(r.merchant_name)}</b> ${inr(r.amount_paise/100)} · ${verdictTag(r.verdict)} risk ${r.risk_score}/100 · ${esc(r.status)}<br>
+    <small>${esc(r.reasons.map(x=>x.code+' (+'+x.points+'): '+x.detail).join(' '))} ${esc(r.decision||'')}</small>
+    ${r.status==='PENDING_APPROVAL'&&canDo('mandate-request:approve')?`<br><button class="btn sm" data-mreq-approve="${esc(r.id)}">Approve &amp; pay</button>
+    <button class="btn sm ghost" data-mreq-reject="${esc(r.id)}">Reject</button>`:''}
+    ${r.status==='BLOCKED'?'<br><small><b>Auto-blocked — no approve button. ₹0 debited.</b></small>':''}</span></li>`).join('')
+    :'<li>No mandate requests yet — run a merchant simulator.</li>';
+  $$('#mandateRequests [data-mreq-approve],#mandateRequests [data-mreq-reject]').forEach(b=>b.addEventListener('click',async()=>{
+    const decision=b.dataset.mreqApprove?'approve':'reject';const id=b.dataset.mreqApprove||b.dataset.mreqReject;
+    const j=await rbacFetch('/api/mandate-requests/decide',{method:'POST',body:JSON.stringify({id,decision})});
+    show('#simResult',j&&j.ok?(decision==='approve'?'✓ Approved and paid '+inr(j.data.request.amount_paise/100)+' · balance '+inr(j.data.account.balance_paise/100)+' · merchant browser updated realtime.':'✓ Request rejected. ₹0 debited.')
+      :'✕ '+((j&&j.error&&j.error.message)||'Backend not connected here.'),j&&j.ok?'ok':'bad');
+    if(j&&j.ok){renderAccount(j.data.account);await receipt('MANDATE_REQUEST_'+decision.toUpperCase(),j.data.request.merchant_name+' · '+j.data.request.verdict,j.data.request.amount_paise/100)}
+    pollRealtime(true)}))}
+const simRunBtn=$('#simRun');
+if(simRunBtn)simRunBtn.addEventListener('click',async()=>{
+  const j=await rbacFetch('/api/simulators/run',{method:'POST',body:JSON.stringify({simulator_id:$('#simSelect').value})});
+  show('#simResult',j&&j.ok?'Simulator request '+j.data.request.id+': '+j.data.request.verdict+' · risk '+j.data.request.risk_score+'/100 · '+j.data.request.decision
+    :'✕ '+((j&&j.error&&j.error.message)||'Backend not connected here.'),j&&j.ok?(j.data.request.status==='BLOCKED'?'bad':j.data.request.verdict==='AMBER'?'warn':'ok'):'bad');
+  pollRealtime(true)});
+const simRefreshBtn=$('#simRefresh');if(simRefreshBtn)simRefreshBtn.addEventListener('click',()=>pollRealtime(true));
+
+/* Realtime: merchant in one browser, consumer/spouse in another. Poll the
+   versioned registry feed; any payment/request/settlement in either browser
+   appears in the other within ~2.5s, with a toast, no manual refresh. */
+let realtimeTimer=null;
+async function pollRealtime(force){
+  if(!S.token||document.hidden&&!force)return;
+  const j=await rbacFetch('/api/realtime?since='+(force?0:S.realtimeVersion));
+  const tag=$('#realtimeTag');
+  if(!j||!j.ok){if(tag)tag.textContent='REALTIME: OFFLINE';return}
+  const d=j.data;const first=!S.realtimeReady;
+  if(tag)tag.textContent='REALTIME: LIVE · v'+d.version;
+  if(!force&&!d.changed&&!first)return;
+  S.realtimeVersion=d.version;renderAccount(d.account);
+  renderTransfers({inbox:d.inbox,outbox:d.outbox});
+  renderMandateRequests(d.mandate_requests);
+  if(!first){
+    d.inbox.forEach(t=>{if(!S.seenTransfers.has('in:'+t.id)){notify('Payment received',inr(t.amount_paise/100)+' from '+t.from);toast('Realtime: '+inr(t.amount_paise/100)+' received from '+t.from)}});
+    d.outbox.forEach(t=>{const k='out:'+t.id+':'+t.status;
+      if(t.status==='SETTLED'&&!S.seenTransfers.has(k))toast('Realtime: merchant settled '+t.id+' to own bank')});
+    d.mandate_requests.forEach(r=>{if(!S.seenRequests.has(r.id)){notify('Mandate request',r.merchant_name+' '+r.verdict+' risk '+r.risk_score,r.verdict==='GREEN'?'c':'a');
+      toast('Realtime mandate request: '+r.merchant_name+' · '+r.verdict)}});
+  }
+  d.inbox.forEach(t=>S.seenTransfers.add('in:'+t.id));
+  d.outbox.forEach(t=>S.seenTransfers.add('out:'+t.id+':'+t.status));
+  d.mandate_requests.forEach(r=>S.seenRequests.add(r.id));
+  S.realtimeReady=true;
+  // Shared household state (primary <-> spouse, separate browsers): mandate,
+  // KYC and purse balance sync from the same backend household.
+  try{const r=await fetch('/api/state',{headers:{...(S.token?{Authorization:'Bearer '+S.token}:{})}});
+    const j=await r.json().catch(()=>null);
+    if(j&&j.ok){const st=j.data;let dirty=false;
+      if(st.kyc_state==='VERIFIED'&&!S.kyc){S.kyc=true;dirty=true}
+      const mandateActive=st.mandate&&st.mandate.state==='ACTIVE';
+      if(mandateActive!==S.mandate){S.mandate=mandateActive;dirty=true;
+        if(!first)toast('Realtime: mandate '+(mandateActive?'active on shared account':'revoked/closed'))}
+      const purse=Math.round((st.balance_paise||0)/100);
+      if(purse!==S.balance){S.balance=purse;dirty=true}
+      if(dirty){syncKpis();saveState()}}}catch(e){}}
+function startRealtime(){fillSimulators(null);pollRealtime(true);
+  rbacFetch('/api/simulators/merchants').then(j=>{if(j&&j.ok)fillSimulators(j.data.simulators)});
+  if(realtimeTimer)clearInterval(realtimeTimer);
+  realtimeTimer=setInterval(()=>pollRealtime(false),2500);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)pollRealtime(true)})}
+
+function presetDemoKyc(){if(!DEMO_KYC_PRESET)return;
+  Object.assign(S,{kyc:true,emailVerified:true,verifiedEmail:ACCOUNT_EMAIL,panOk:true,bankOk:true,faceOk:true,liveOk:true,kycStage:5});
+  const tag=$('#kycStateTag');if(tag){tag.textContent='VERIFIED · DEMO PRESET';tag.className='tag g'}
+  show('#kycResult','✓ Demo KYC preset complete — no email/PAN/camera flow needed for demo accounts. Mandate and payments are unlocked.');
+  show('#emResult','✓ Demo preset: email already verified.');
+  const lead=$('#kycLead');if(lead)lead.textContent='Demo account: KYC is preset complete (email, PAN, bank, face and liveness already verified). Real signups still complete the full flow.';
+  $$('#kycSteps .step').forEach(st=>st.classList.add('done'));
+  renderReview();syncKpis();saveState()}
+loadProfile();const restored=restoreState();presetDemoKyc();
 if(!restored){syncKpis();renderNotifs()}
 if(!S.notifSeeded){S.notifSeeded=true;
-  notify('Welcome','Complete email verification to begin KYC.');
+  notify('Welcome',DEMO_KYC_PRESET?'Demo KYC preset complete — mandate and payments unlocked.':'Complete email verification to begin KYC.');
   notify('AMBER example','Electricity jump will leave the batch.','a');
   notify('Quarantine ready','Merchant suspicious-receipt flow armed.','a');saveState()}
-probe();rbacLogin().then(renderTransfers);
+probe();rbacLogin().then(()=>{presetDemoKyc();startRealtime()});
 const start=(location.hash||'#overview').slice(1);if(TITLES[start])goto(start);else goto('overview');
 })();

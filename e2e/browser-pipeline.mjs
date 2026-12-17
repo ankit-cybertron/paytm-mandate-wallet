@@ -119,7 +119,7 @@ try {
     return document.querySelector('#signupResult').textContent})()`);
   check('signup password mismatch error shown', /do not match/i.test(v), v);
   await evaluate(`(()=>{const f=document.querySelector('#signupForm');
-    f.elements.namedItem('confirm').value='secret1';f.requestSubmit()})()`);
+    f.elements.namedItem('confirm').value='secret1';document.querySelector('[data-type="business"]').click();f.requestSubmit()})()`);
   await sleep(1300);
   v = await evaluate(`({path:location.pathname,name:document.querySelector('#userName').textContent,
     meta:document.querySelector('#userMeta').textContent,
@@ -131,6 +131,12 @@ try {
   v = await evaluate(`({count:document.querySelector('#notifCount').textContent,
     items:document.querySelectorAll('#notifFeed li').length})`);
   check('opening notifications marks read', v.count === '0' && v.items === 3, JSON.stringify(v));
+  v = await evaluate(`({hidden:document.querySelector('#notifCount').hidden,
+    label:document.querySelector('#notifBtn').getAttribute('aria-label'),
+    banner:document.querySelector('#simbar').textContent})`);
+  check('notifications badge hidden at zero, banner not stale',
+    v.hidden && /0 unread/.test(v.label) && !/not deployed|local preview|preview/i.test(v.banner),
+    JSON.stringify(v));
   await goto('/app.html#kyc');
   v = await evaluate(`({count:document.querySelector('#notifCount').textContent,
     items:document.querySelectorAll('#notifFeed li').length})`);
@@ -202,6 +208,13 @@ try {
   })()`);
   v = await evaluate(`document.querySelector('#kycResult').textContent`);
   check('KYC verified end to end', /VERIFIED/.test(v), v);
+  v = await evaluate(`({lead:document.querySelector('#overviewLead').textContent,
+    cta:document.querySelector('#overviewCta').textContent,
+    goto:document.querySelector('#overviewCta').dataset.goto,
+    journey:[...document.querySelectorAll('#view-overview .payrow b')].map(e=>e.textContent)})`);
+  check('overview banner/CTA refresh after KYC, exit last in journey',
+    /Identity verified/.test(v.lead) && v.cta === 'Create mandate' && v.goto === 'payments' &&
+    /6 · Revoke & exit/.test(v.journey[v.journey.length-1]), JSON.stringify(v));
 
   // Mandate gating + payments pipeline
   await goto('/app.html#payments');
@@ -244,19 +257,37 @@ try {
     dup:document.querySelector('#dupResult').textContent})`);
   check('batch signed, balance debited, duplicate blocked',
     v.bal.includes('₹0') && /Signed/.test(v.sign) && /BLOCK/.test(v.dup), JSON.stringify(v));
+  // Repeat refusal clicks must not duplicate audit receipts or notifications
+  v = await evaluate(`(async()=>{const before=document.querySelectorAll('#ledgerBody tr').length;
+    for(const id of ['#dupBtn','#amberBtn','#blackBtn','#dupBtn','#amberBtn','#blackBtn']){
+      document.querySelector(id).click();await new Promise(r=>setTimeout(r,350))}
+    const rows=[...document.querySelectorAll('#ledgerBody tr')].map(r=>r.textContent);
+    const dupRows=rows.filter(r=>r.includes('DUPLICATE_BLOCKED')).length;
+    document.querySelector('#verifyChainBtn').click();
+    await new Promise(r=>setTimeout(r,600));
+    const chain=document.querySelector('#chainResult').textContent;
+    document.querySelector('#loadBtn').click();
+    await new Promise(r=>setTimeout(r,600));
+    return {before,after:rows.length,dupRows,chain,
+      chainAfterLoad:document.querySelector('#chainResult').textContent,
+      exitStale:document.querySelector('#exitResult').textContent};
+  })()`);
+  check('audit one-shot receipts do not duplicate; chain verdict clears on new entry',
+    v.after === v.before && v.dupRows === 1 && /hashes recomputed/.test(v.chain) &&
+    v.chainAfterLoad === '', JSON.stringify(v));
 
   // Merchant totals + early release
   await goto('/app.html#merchant');
-  await evaluate(`(async()=>{const click=async(id,ms=800)=>{document.querySelector(id).click();
+  await evaluate(`(async()=>{const click=async(id,ms=1400)=>{document.querySelector(id).click();
       await new Promise(r=>setTimeout(r,ms))};
-    await click('#mOnboard');await click('#mTxns');await click('#mDup',400);
-    await click('#mDispute');await click('#mSettleWrong',400);await click('#mSettle');
+    await click('#mOnboard');await click('#mTxns');await click('#mDup',700);
+    await click('#mDispute');await click('#mSettleWrong',700);await click('#mSettle');
     await click('#mFreeze');
   })()`);
   v = await evaluate(`({receipts:document.querySelector('#mReceipts').textContent,
     avail:document.querySelector('#mAvail').textContent,
     quar:document.querySelector('#mQuar').textContent,
-    release:document.querySelector('#mRelease').disabled})`);
+    release:document.querySelector('#mRelease').disabled,r1:document.querySelector('#mResult1').textContent,r2:document.querySelector('#mResult2').textContent,r3:document.querySelector('#mResult3').textContent,tag:document.querySelector('#merchTag').textContent,onb:document.querySelector('#mOnboard').disabled,ss:(sessionStorage.getItem('lifafa_state_v1')||'').slice(0,400),href:location.href})`);
   check('merchant totals reconcile (gross incl. quarantine)',
     v.receipts.includes('50,589') && v.avail.includes('₹0') && v.quar.includes('48,000') && v.release,
     JSON.stringify(v));
@@ -278,6 +309,14 @@ try {
     msg:document.querySelector('#mResult3').textContent})`);
   check('cooldown + review release, then settle',
     v.avail.includes('₹0') && v.quar.includes('₹0') && /Settled/.test(v.msg), JSON.stringify(v));
+  v = await evaluate(`({cap:document.querySelector('#mReceiptsSub').textContent,
+    availSub:document.querySelector('#mAvailSub').textContent,
+    quarSub:document.querySelector('#mQuarSub').textContent,
+    dispute:document.querySelector('#mResult2').textContent,
+    onboard:document.querySelector('#mOnboardCopy').textContent})`);
+  check('merchant captions/copy track state, dispute message not stale',
+    /Gross/.test(v.cap) && /Settled so far/.test(v.availSub) &&
+    /Available now ₹0/.test(v.dispute) && /onboarded/.test(v.onboard), JSON.stringify(v));
 
   // Settings validation
   await goto('/app.html#settings');

@@ -73,3 +73,66 @@ test('consumer -> merchant transfer between separate accounts, merchant settles'
   const outbox = await rbacOp(reg, { method: 'GET', path: '/api/transfer/outbox', authToken: consumer.token });
   assert.equal(outbox.body.data.transfers[0].status, 'SETTLED');
 });
+
+test('role transaction rules: consumer starts ₹100,000, spouse shares it under a smaller cap', async () => {
+  const reg = seedRegistry();
+  const consumer = await login(reg, 'demo@lifafa.in');
+  const spouse = await login(reg, 'spouse@lifafa.in');
+  assert.equal(consumer.account.balance_paise, 10_000_000);
+  assert.equal(spouse.account.balance_paise, 10_000_000); // same shared account
+  assert.equal(spouse.account.shared_with, 'demo@lifafa.in');
+  assert.equal(spouse.account.account_id, consumer.account.account_id);
+  const tooBig = await rbacOp(reg, { method: 'POST', path: '/api/transfer', authToken: spouse.token,
+    body: { to_email: 'merchant@lifafa.in', amount_paise: 300_000 } });
+  assert.equal(tooBig.status, 422); assert.equal(tooBig.body.error.code, 'ROLE_TXN_CAP');
+  const paid = await rbacOp(reg, { method: 'POST', path: '/api/transfer', authToken: spouse.token,
+    body: { to_email: 'merchant@lifafa.in', amount_paise: 150_000, idempotency_key: 'sp1' } });
+  assert.equal(paid.status, 201);
+  assert.equal(paid.body.data.account.balance_paise, 10_000_000 - 150_000);
+  const me = await rbacOp(reg, { method: 'GET', path: '/api/auth/me', authToken: consumer.token });
+  assert.equal(me.body.data.account.balance_paise, 10_000_000 - 150_000); // primary sees spouse debit
+  const merchant = await login(reg, 'merchant@lifafa.in');
+  assert.equal(merchant.account.balance_paise, 150_000);
+  assert.equal(merchant.account.pending_paise, 150_000);
+  const merchantPay = await rbacOp(reg, { method: 'POST', path: '/api/transfer', authToken: merchant.token,
+    body: { to_email: 'business@lifafa.in', amount_paise: 100 } });
+  assert.equal(merchantPay.status, 403); // merchant receive/settle only
+  const admin = await login(reg, 'admin@lifafa.in');
+  const adminPay = await rbacOp(reg, { method: 'POST', path: '/api/transfer', authToken: admin.token,
+    body: { to_email: 'merchant@lifafa.in', amount_paise: 100 } });
+  assert.equal(adminPay.status, 403); // admin cannot move money
+});
+
+test('merchant simulators: honest GREEN approvable, fraud gated BLACK/AMBER/duplicate, realtime version moves', async () => {
+  const reg = seedRegistry();
+  const consumer = await login(reg, 'demo@lifafa.in');
+  const spouse = await login(reg, 'spouse@lifafa.in');
+  const merchant = await login(reg, 'merchant@lifafa.in');
+  const run = async (id, token = merchant.token) => (await rbacOp(reg, { method: 'POST', path: '/api/simulators/run',
+    authToken: token, body: { simulator_id: id, target_email: 'demo@lifafa.in' } })).body.data;
+  const honest = await run('honest-kirana');
+  assert.equal(honest.request.verdict, 'GREEN'); assert.equal(honest.request.status, 'PENDING_APPROVAL');
+  const dup = await run('duplicate-charger');
+  assert.equal(dup.request.verdict, 'BLOCKED_DUPLICATE'); assert.equal(dup.request.status, 'BLOCKED');
+  const amber = await run('amount-inflater');
+  assert.equal(amber.request.verdict, 'AMBER');
+  const spouseAmber = await rbacOp(reg, { method: 'POST', path: '/api/mandate-requests/decide',
+    authToken: spouse.token, body: { id: amber.request.id, decision: 'approve' } });
+  assert.equal(spouseAmber.status, 403); assert.equal(spouseAmber.body.error.code, 'AMBER_PRIMARY_ONLY');
+  for (const id of ['refund-redirector', 'unknown-biller', 'invoice-injection', 'velocity-mule', 'settlement-redirect']) {
+    const r = await run(id);
+    assert.equal(r.request.verdict, 'BLACK', id);
+    assert.equal(r.request.status, 'BLOCKED', id);
+    assert.ok(r.request.risk_score >= 45, id);
+  }
+  const before = (await rbacOp(reg, { method: 'GET', path: '/api/realtime', authToken: merchant.token })).body.data;
+  const approved = await rbacOp(reg, { method: 'POST', path: '/api/mandate-requests/decide',
+    authToken: spouse.token, body: { id: honest.request.id, decision: 'approve' } });
+  assert.equal(approved.body.data.request.status, 'PAID');
+  assert.equal(approved.body.data.account.balance_paise, 10_000_000 - 99_900);
+  const after = (await rbacOp(reg, { method: 'GET', path: '/api/realtime', authToken: merchant.token,
+    query: { since: before.version } })).body.data;
+  assert.equal(after.changed, true); // merchant browser sees consumer/spouse action realtime
+  assert.ok(after.inbox.some((t) => t.id === approved.body.data.transfer.id));
+  assert.equal(after.account.pending_paise, 99_900);
+});

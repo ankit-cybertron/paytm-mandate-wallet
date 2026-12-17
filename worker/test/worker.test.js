@@ -25,8 +25,10 @@ test('live API journey: KYC→mandate→beneficiary→load→GREEN batch→dupli
   r = await post('/api/judge/reset', { passcode: '2839' });
   assert.equal(r.body.ok, true); assert.equal(r.body.data.kyc_state, 'UNVERIFIED');
 
+  // Demo accounts are preset KYC-complete: load is refused only for the
+  // missing mandate, never for KYC.
   r = await post('/api/load', { amount_paise: 283900, source_bank_id: 'own-bank' });
-  assert.equal(r.body.error.code, 'KYC_REQUIRED');
+  assert.equal(r.body.error.code, 'MANDATE_INACTIVE');
 
   r = await post('/api/kyc/simulate', { household_id: 'household-demo-1' });
   assert.equal(r.body.data.kyc_state, 'VERIFIED');

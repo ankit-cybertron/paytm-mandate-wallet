@@ -26,7 +26,12 @@ const errRes = (status, code, message, data) => json(status, { ok: false, error:
 
 // ---------- API core (transport-independent, unit-testable) ----------
 // holder: { state, proposeHits: number[] } — mutated in place by caller persistence.
-export function processApi(holder, { method, path, query = {}, body = {}, headers = {}, env = {}, now = Date.now() }) {
+export function processApi(holder, { method, path, query = {}, body = {}, headers = {}, env = {}, now = Date.now(), session = null }) {
+  // Demo accounts are preset KYC-complete: no demo KYC flow needed. Real
+  // signups still go through email/PAN/bank/face before loading unlocks.
+  if (session?.demo_kyc_preset && holder.state.kyc_state !== 'VERIFIED') {
+    holder.state = C.simulateKyc(holder.state, { now, own_bank_id: holder.state.own_bank_id || 'own-bank' }).state;
+  }
   const actor = headers['x-actor-id'] ?? body.actor_id;
   const cmd = { ...body, ...(actor ? { actor_id: actor } : {}), now };
   const mutating = (fn) => {
@@ -221,30 +226,37 @@ export default {
         const stub = env.HOUSEHOLD.get(env.HOUSEHOLD.idFromName('__rbac__'));
         const r = await stub.fetch(new Request('https://rbac-do/internal', {
           method: 'POST', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ rbac: payload.rbac, method: request.method, path: url.pathname, body, authToken, now: Date.now() }),
+          body: JSON.stringify({ rbac: payload.rbac, method: request.method, path: url.pathname, body, query, authToken, now: Date.now() }),
         }));
         return r;
       }
       const reg = memoryRegistryForTests();
       const out = payload.rbac === 'authorize'
         ? await authorizeCore(reg, { method: request.method, path: url.pathname, authToken })
-        : await rbacOp(reg, { method: request.method, path: url.pathname, body, authToken });
+        : await rbacOp(reg, { method: request.method, path: url.pathname, body, query, authToken });
       return json(out.status ?? 200, out.body ?? out);
     };
     if (isRbacRoute(url.pathname)) return rbacCall({ rbac: 'op' });
+    let session = null;
     if (url.pathname !== '/api/health' && url.pathname !== '/api/judge/reset') {
       const authRes = await rbacCall({ rbac: 'authorize' });
       const authJson = await authRes.clone().json().catch(() => null);
       if (authJson && authJson.error) return json(authJson.error.status, authJson.error.body);
+      session = authJson?.session || null;
     }
-    const householdId = body.household_id ?? query.household_id ?? 'household-demo-1';
+    // Spouse shares the primary's household workspace/state, not a copy.
+    const ownerEmail = session?.shared_with || session?.email;
+    const householdFor = (email) => { let h = 0; for (const c of email) h = ((h * 31) + c.charCodeAt(0)) >>> 0;
+      return 'household-' + h.toString(36) + '-' + email.replace(/[^a-z0-9]+/g, '-').slice(0, 28); };
+    const householdId = ownerEmail ? householdFor(ownerEmail)
+      : (body.household_id ?? query.household_id ?? 'household-demo-1');
     const envelope = {
       method: request.method, path: url.pathname, query, body, household_id: householdId,
       headers: {
         'idempotency-key': request.headers.get('idempotency-key') ?? undefined,
         'x-actor-id': request.headers.get('x-actor-id') ?? undefined,
       },
-      now: Date.now(),
+      now: Date.now(), session,
     };
     if (env.HOUSEHOLD) {
       const stub = env.HOUSEHOLD.get(env.HOUSEHOLD.idFromName(householdId));
