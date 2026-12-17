@@ -7,14 +7,28 @@ const inr=n=>'₹'+Math.round(n).toLocaleString('en-IN');
 const S={api:false,seq:0,household:'household-demo-1',balance:0,kyc:false,mandate:false,
   emailVerified:false,panOk:false,bankOk:false,faceOk:false,liveOk:false,
   ledger:[],lastHash:'GENESIS',merchant:{onboarded:false,receipts:0,avail:0,quar:0,disp:0,txns:false,disputed:false,settled:false,frozen:false},
-  signed:false,notifs:[]};
+  signed:false,notifs:[],kycStage:0,liveIdx:0,email:'',frameChecks:null};
+const STORE_KEY='lifafa_state_v1';
+function saveState(){try{sessionStorage.setItem(STORE_KEY,JSON.stringify({
+  balance:S.balance,kyc:S.kyc,mandate:S.mandate,emailVerified:S.emailVerified,panOk:S.panOk,
+  bankOk:S.bankOk,faceOk:S.faceOk,liveOk:S.liveOk,ledger:S.ledger,lastHash:S.lastHash,
+  merchant:S.merchant,signed:S.signed,kycStage:S.kycStage,liveIdx:S.liveIdx,
+  email:$('#emAddr')?$('#emAddr').value.trim():S.email,
+  name:$('#fName')?$('#fName').value:'',dob:$('#fDob')?$('#fDob').value:'',
+  panLast4:$('#fPan')&&$('#fPan').value.trim()?$('#fPan').value.trim().slice(-4):(S.panLast4||''),
+  bankLast4:$('#bankAcct')&&$('#bankAcct').value.replace(/\D/g,'')?$('#bankAcct').value.replace(/\D/g,'').slice(-4):(S.bankLast4||''),
+  bankIfsc:$('#bankIfsc')?$('#bankIfsc').value:'',bankName:$('#bankName')?$('#bankName').value:'',
+  consent:$('#consent')?$('#consent').checked:false,frameChecks:S.frameChecks||null}))}catch(e){}}
+function clearState(){try{sessionStorage.removeItem(STORE_KEY)}catch(e){}}
+addEventListener('pagehide',saveState);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)saveState()});
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),3400)}
 function show(sel,msg,cls='ok'){const r=$(sel);if(r){r.className='result show '+cls;r.textContent=msg}}
 function notify(title,body,cls='c'){S.notifs.unshift({title,body,cls});renderNotifs()}
 function renderNotifs(){$('#notifCount').textContent=S.notifs.length;$('#notifFeed').innerHTML=S.notifs.map(n=>`<li><span class="dot ${n.cls}"></span><span><b>${n.title}</b> ${n.body}</span></li>`).join('')||'<li>No notifications.</li>'}
 async function sha256(str){try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(str));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}catch(e){let h=0;for(const c of str)h=(h*31+c.charCodeAt(0))>>>0;return 'fallback-'+h.toString(16)}}
 async function receipt(event,detail,amount){const hash=await sha256(S.lastHash+'|'+event+'|'+detail+'|'+amount+'|'+Date.now());
-  S.ledger.push({n:S.ledger.length+1,event,detail,amount,hash,prev:S.lastHash});S.lastHash=hash;renderLedger();syncKpis();return hash}
+  S.ledger.push({n:S.ledger.length+1,event,detail,amount,hash,prev:S.lastHash});S.lastHash=hash;renderLedger();syncKpis();saveState();return hash}
 function renderLedger(){$('#ledgerBody').innerHTML=S.ledger.length?S.ledger.map(r=>`<tr><td>${r.n}</td><td><b>${r.event}</b></td><td>${r.detail}</td><td>${r.amount?inr(r.amount):'—'}</td><td><code>${r.hash.slice(0,20)}…</code></td></tr>`).join(''):'<tr><td colspan="5" style="color:var(--mut)">No events yet.</td></tr>'}
 function feed(msg,cls='c'){const li=document.createElement('li');li.innerHTML=`<span class="dot ${cls}"></span><span>${msg}</span>`;$('#feed').prepend(li)}
 function syncKpis(){$('#kpiBal').textContent=inr(S.balance);$('#kpiKyc').textContent=S.kyc?'Verified':'Pending';
@@ -128,11 +142,11 @@ otpFlow({sendBtn:$('#emSend'),resendBtn:$('#emResend'),verifyBtn:$('#emVerify'),
     show('#emResult',st&&st.mode==='live'?'✓ Email verified via Resend OTP.':'✓ Email verified (simulated).');
     await receipt('EMAIL_VERIFIED','Email code verified · '+(st&&st.mode==='live'?'Resend':'simulated inbox'),0);checkStage0()}});
 function checkStage0(){$('#stage0Next').disabled=!S.emailVerified;
-  if(S.emailVerified)$('#kycStateTag').textContent='EMAIL VERIFIED'}
+  if(S.emailVerified&&!S.kyc&&S.kycStage===0)$('#kycStateTag').textContent='EMAIL VERIFIED';saveState()}
 $('#stage0Next').addEventListener('click',()=>kycStage(1));
-function kycStage(n){$$('.kstage').forEach(s=>s.classList.toggle('on',+s.dataset.stage===n));
+function kycStage(n){S.kycStage=n;$$('.kstage').forEach(s=>s.classList.toggle('on',+s.dataset.stage===n));
   $$('#kycSteps .step').forEach(s=>{const i=+s.dataset.ks;s.classList.toggle('on',i===n);s.classList.toggle('done',i<n)});
-  if(n===5)renderReview()}
+  if(n===5)renderReview();saveState()}
 /* ---------- PAN ---------- */
 const panDrop=$('#panDrop'),panFile=$('#panFile');
 panDrop.addEventListener('click',()=>panFile.click());
@@ -166,7 +180,7 @@ function validatePan(){const name=$('#fName').value.trim(),pan=$('#fPan').value.
   let ageOk=false;if(dob){const age=(Date.now()-new Date(dob))/31557600000;ageOk=age>=18;
     $('#hDob').textContent=ageOk?`Age ${Math.floor(age)} · 18+ confirmed.`:'Must be 18 or older.';$('#hDob').className='hint '+(ageOk?'ok':'err')}
   S.panOk=name.length>=3&&panOk&&ageOk;
-  $('#panNext').disabled=!(S.panOk&&$('#consent').checked)}
+  $('#panNext').disabled=!(S.panOk&&$('#consent').checked);saveState()}
 ['fName','fPan','fDob'].forEach(id=>$('#'+id).addEventListener('input',validatePan));
 $('#consent').addEventListener('change',validatePan);
 $('#panNext').addEventListener('click',async()=>{
@@ -197,7 +211,7 @@ $('#bankVerify').addEventListener('click',async()=>{if(!validateBank())return sh
     S.bankOk=true;$('#bankNext').disabled=false;
     $$('#bankChecks li').forEach(li=>{li.classList.add('done');li.querySelector('.ci').textContent='✓'});
     show('#bankResult',`✓ Penny-drop verified (${mode}). Name match ${score}%. This is now your locked own bank for loads and exits.`);
-    await receipt('BANK_VERIFIED','Penny-drop · '+mode+' · name match '+score+'%',0)};
+    await receipt('BANK_VERIFIED','Penny-drop · '+mode+' · name match '+score+'%',0);saveState()};
   const r=await ext('/api/bank/pennydrop',{account_number:$('#bankAcct').value.replace(/\D/g,''),
     ifsc:$('#bankIfsc').value.trim().toUpperCase(),name:$('#bankName').value.trim(),household_id:S.household});
   if(explicitFail(r))return show('#bankResult','✕ Penny-drop rejected by /api/bank/pennydrop: '+apiErr(r),'bad');
@@ -211,15 +225,27 @@ $('#bankNext').addEventListener('click',()=>kycStage(3));
 /* ---------- face verification ---------- */
 let stream=null,captured=false;
 async function startCam(){try{if(!navigator.mediaDevices?.getUserMedia)throw new Error('Camera API unavailable in this browser/context. Use the upload fallback.');
+    if(stream&&stream.active&&stream.getVideoTracks().some(tr=>tr.readyState==='live')){attachStream();return}
     stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false});
-    const v=$('#cam');v.srcObject=stream;v.hidden=false;$('#shot').hidden=true;$('#camEmpty').hidden=true;
-    ['faceGuide','cardGuide','scanLine','livePrompt'].forEach(id=>$('#'+id).hidden=false);
-    $('#camCapture').disabled=false;$('#camStop').hidden=false;$('#camStart').hidden=true;$('#camPerm').textContent='Granted (this session)';
-  }catch(e){show('#camError',e.message+' Upload fallback below runs the same pixel checks.','warn');$('#camPerm').textContent='Denied / unavailable'}}
+    attachStream();$('#camPerm').textContent='Granted (this session)';
+  }catch(e){const m=e.message+' Upload fallback below runs the same pixel checks.';
+    show('#camError',m,'warn');show('#liveCamError',m,'warn');$('#camPerm').textContent='Denied / unavailable'}}
+function attachStream(){const v=$('#cam');v.srcObject=stream;v.hidden=false;$('#shot').hidden=true;$('#camEmpty').hidden=true;
+  const lv=$('#camLive');if(lv){lv.srcObject=stream;lv.hidden=false}
+  if($('#liveCamEmpty'))$('#liveCamEmpty').hidden=true;
+  ['faceGuide','cardGuide','scanLine','livePrompt','liveFaceGuide','liveCamPrompt'].forEach(id=>{const el=$('#'+id);if(el)el.hidden=false});
+  $('#camCapture').disabled=false;$('#camStop').hidden=false;$('#camStart').hidden=true;
+  if($('#liveCamStart'))$('#liveCamStart').hidden=true;
+  [v,$('#camLive')].forEach(el=>{if(el)el.play&&el.play().catch(()=>{})})}
 function stopCam(){stream?.getTracks().forEach(t=>t.stop());stream=null;
-  $('#cam').hidden=true;$('#camEmpty').hidden=false;['faceGuide','cardGuide','scanLine','livePrompt'].forEach(id=>$('#'+id).hidden=true);
-  $('#camCapture').disabled=true;$('#camStop').hidden=true;$('#camStart').hidden=false}
+  $('#cam').hidden=true;$('#cam').srcObject=null;$('#camEmpty').hidden=false;
+  const lv=$('#camLive');if(lv){lv.hidden=true;lv.srcObject=null}
+  if($('#liveCamEmpty'))$('#liveCamEmpty').hidden=false;
+  ['faceGuide','cardGuide','scanLine','livePrompt','liveFaceGuide','liveCamPrompt'].forEach(id=>{const el=$('#'+id);if(el)el.hidden=true});
+  $('#camCapture').disabled=true;$('#camStop').hidden=true;$('#camStart').hidden=false;
+  if($('#liveCamStart'))$('#liveCamStart').hidden=false}
 $('#camStart').addEventListener('click',startCam);$('#camStop').addEventListener('click',stopCam);
+$('#liveCamStart').addEventListener('click',async()=>{await startCam();lastFrame=frameSignature()});
 function analyseFrame(canvas){const x=canvas.getContext('2d');const W=canvas.width,H=canvas.height;
   function zone(x0,y0,w,h){const d=x.getImageData(x0,y0,w,h).data;let sum=0,sum2=0,edge=0,n=0,prev=0;
     for(let i=0;i<d.length;i+=16){const g=(d[i]+d[i+1]+d[i+2])/3;sum+=g;sum2+=g*g;edge+=Math.abs(g-prev);prev=g;n++}
@@ -232,7 +258,7 @@ function applyFrameChecks(a){const map={face:a.faceOk,card:a.cardOk,light:a.ligh
   $$('#frameChecks li').forEach(li=>{const ok=map[li.dataset.fc];li.classList.toggle('done',ok);
     li.querySelector('.ci').textContent=ok?'✓':'!'});
   S.faceOk=a.faceOk&&a.cardOk&&a.lightOk;S.frameChecks=map;$('#camNext').disabled=!S.faceOk;
-  toast(S.faceOk?'Frame checks passed — face-match score simulated':'Frame checks need a retake: lighting / positioning')}
+  toast(S.faceOk?'Frame checks passed — face-match score simulated':'Frame checks need a retake: lighting / positioning');saveState()}
 $('#camCapture').addEventListener('click',()=>{const v=$('#cam'),c=$('#shot');
   c.width=v.videoWidth||640;c.height=v.videoHeight||400;c.getContext('2d').drawImage(v,0,0,c.width,c.height);
   c.hidden=false;v.hidden=true;$('#camRetake').hidden=false;captured=true;applyFrameChecks(analyseFrame(c))});
@@ -248,27 +274,30 @@ $('#camNext').addEventListener('click',async()=>{
     :r?'pixel checks passed · face endpoint returned '+apiErr(r)+' (labelled)'
     :'pixel checks passed · match simulated';
   await receipt('FACE_FRAME_CAPTURED','Card+face frame · '+mode,0);
-  if(!stream)await startCam();kycStage(4);startLiveness()});
+  kycStage(4);await startCam();startLiveness()});
 /* liveness with real frame-difference motion */
 const PROMPTS=['Look straight at the camera','Turn your head left','Turn your head right','Blink slowly'];
 let liveIdx=0,lastFrame=null;
-function frameSignature(){const v=$('#cam');if(!stream||v.hidden&&!captured)return null;
+function frameSignature(){const v=[$('#camLive'),$('#cam')].find(el=>el&&el.readyState>=2&&el.videoWidth>0);
+  if(!stream||!v)return null;
   const c=document.createElement('canvas');c.width=64;c.height=40;const x=c.getContext('2d');
   try{x.drawImage(v,0,0,64,40)}catch(e){return null}
   const d=x.getImageData(0,0,64,40).data;const sig=[];for(let i=0;i<d.length;i+=16)sig.push((d[i]+d[i+1]+d[i+2])/3);return sig}
 function motionScore(){const sig=frameSignature();if(!sig||!lastFrame){lastFrame=sig;return null}
   let diff=0;sig.forEach((v,i)=>diff+=Math.abs(v-lastFrame[i]));lastFrame=sig;return diff/sig.length}
-function startLiveness(){liveIdx=0;lastFrame=frameSignature();
-  $('#livenessPrompt').textContent=PROMPTS[0];$('#liveBar').style.width='0%';
-  $$('#liveChecks li').forEach((li,i)=>{li.classList.remove('done');li.querySelector('.ci').textContent=i+1})}
+function startLiveness(resume){liveIdx=resume?Math.min(S.liveIdx||0,PROMPTS.length-1):0;S.liveIdx=liveIdx;
+  lastFrame=frameSignature();
+  $('#livenessPrompt').textContent=PROMPTS[liveIdx];$('#liveBar').style.width=(liveIdx/PROMPTS.length*100)+'%';
+  $$('#liveChecks li').forEach((li,i)=>{const done=i<liveIdx;li.classList.toggle('done',done);
+    li.querySelector('.ci').textContent=done?'✓':i+1});saveState()}
 $('#liveConfirm').addEventListener('click',async()=>{const m=motionScore();
   const needMotion=liveIdx===1||liveIdx===2;
   $('#liveHint').textContent=m===null?'Camera unavailable — prompt sequence recorded, scoring simulated (labelled).'
     :`Measured frame motion: ${m.toFixed(1)} (${needMotion?'movement expected':'stillness expected'})`;
   const li=$$('#liveChecks li')[liveIdx];li.classList.add('done');li.querySelector('.ci').textContent='✓';
-  liveIdx++;$('#liveBar').style.width=(liveIdx/PROMPTS.length*100)+'%';
+  liveIdx++;S.liveIdx=liveIdx;saveState();$('#liveBar').style.width=(liveIdx/PROMPTS.length*100)+'%';
   if(liveIdx<PROMPTS.length){$('#livenessPrompt').textContent=PROMPTS[liveIdx];lastFrame=frameSignature()}
-  else{S.liveOk=true;await receipt('LIVENESS_PASSED','Prompt sequence · motion measured · scoring simulated',0);stopCam();kycStage(5)}});
+  else{S.liveOk=true;S.liveIdx=0;saveState();await receipt('LIVENESS_PASSED','Prompt sequence · motion measured · scoring simulated',0);stopCam();kycStage(5)}});
 function renderReview(){const rows=[['Email code (Resend)',S.emailVerified],['PAN document',S.panOk],
   ['Bank penny-drop',S.bankOk],['Face + card frame',S.faceOk],['Liveness',S.liveOk]];
   $('#reviewChecks').innerHTML=rows.map(([t,ok])=>`<li class="${ok?'done':''}"><span class="ci">${ok?'✓':'!'}</span><div>${t}<small>${ok?'Passed (simulated-safe model)':'Incomplete'}</small></div></li>`).join('')}
@@ -279,8 +308,14 @@ $('#kycSubmit').addEventListener('click',async()=>{
   S.kyc=true;$('#kycStateTag').textContent='VERIFIED';$('#kycStateTag').className='tag g';
   show('#kycResult','✓ KYC VERIFIED (simulated). '+(body?'Backend /api/kyc/simulate confirmed.':'Local model confirmed — backend not connected here.')+' Loading is now unlocked.');
   await receipt('KYC_VERIFIED','Email+PAN+bank+face+liveness · simulated',0);
-  feed('<b>KYC verified.</b> Mandate and loading unlocked.');notify('KYC verified','Loading unlocked.');syncKpis()});
-$('#kycRestart').addEventListener('click',()=>{stopCam();kycStage(0);toast('KYC restarted — images discarded')});
+  feed('<b>KYC verified.</b> Mandate and loading unlocked.');notify('KYC verified','Loading unlocked.');syncKpis();saveState()});
+$('#kycRestart').addEventListener('click',()=>{stopCam();captured=false;
+  Object.assign(S,{kyc:false,emailVerified:false,panOk:false,bankOk:false,faceOk:false,liveOk:false,liveIdx:0,panLast4:'',bankLast4:'',frameChecks:null});
+  clearState();checkStage0();
+  $('#kycStateTag').textContent='NOT STARTED';$('#kycStateTag').className='tag b';
+  $('#panNext').disabled=true;$('#bankNext').disabled=true;$('#camNext').disabled=true;
+  $$('#bankChecks li,#frameChecks li,#liveChecks li').forEach((li,i)=>{li.classList.remove('done')});
+  syncKpis();kycStage(0);toast('KYC restarted — images and saved progress discarded')});
 /* ---------- payments ---------- */
 function needKyc(){if(S.kyc)return false;toast('Complete KYC first — loading is blocked until VERIFIED');goto('kyc');return true}
 $('#mandateBtn').addEventListener('click',async()=>{if(needKyc())return;
@@ -396,7 +431,7 @@ $('#exportBtn').addEventListener('click',()=>{const blob=new Blob([JSON.stringif
 $('#resetBtn').addEventListener('click',async()=>{const body=await api('/api/judge/reset',{passcode:$('#resetPass').value});
   stopCam();Object.assign(S,{balance:0,kyc:false,mandate:false,emailVerified:false,panOk:false,bankOk:false,faceOk:false,liveOk:false,ledger:[],lastHash:'GENESIS',signed:false});
   S.merchant={onboarded:false,receipts:0,avail:0,quar:0,disp:0,txns:false,disputed:false,settled:false,frozen:false};
-  renderLedger();syncKpis();kycStage(0);$('#kycStateTag').textContent='NOT STARTED';$('#kycStateTag').className='tag b';
+  clearState();S.liveIdx=0;renderLedger();syncKpis();kycStage(0);$('#kycStateTag').textContent='NOT STARTED';$('#kycStateTag').className='tag b';
   show('#resetResult','✓ Demo reset. KYC images and OTPs discarded.'+(body?' Backend reset confirmed.':''),'info')});
 /* ---------- settings ---------- */
 function loadProfile(){const name=localStorage.getItem('mw_name')||'Ankit Kumar Tiwari';
@@ -426,5 +461,39 @@ $('#appHelpSearch').addEventListener('input',e=>{const q=e.target.value.toLowerC
 notify('Welcome','Complete email verification to begin KYC.');
 notify('AMBER example','Electricity jump will leave the batch.','a');
 notify('Quarantine ready','Merchant suspicious-receipt flow armed.','a');
-loadProfile();syncKpis();probe();
+function restoreState(){let d=null;try{d=JSON.parse(sessionStorage.getItem(STORE_KEY)||'null')}catch(e){}
+  if(!d)return false;
+  Object.assign(S,{balance:d.balance||0,kyc:!!d.kyc,mandate:!!d.mandate,emailVerified:!!d.emailVerified,
+    panOk:!!d.panOk,bankOk:!!d.bankOk,faceOk:!!d.faceOk,liveOk:!!d.liveOk,ledger:d.ledger||[],
+    lastHash:d.lastHash||'GENESIS',signed:!!d.signed,liveIdx:d.liveIdx||0,panLast4:d.panLast4||'',
+    bankLast4:d.bankLast4||'',frameChecks:d.frameChecks||null});
+  if(d.merchant)S.merchant=d.merchant;
+  if(d.email)$('#emAddr').value=d.email;
+  if(d.name)$('#fName').value=d.name;if(d.dob)$('#fDob').value=d.dob;
+  if(d.consent)$('#consent').checked=true;
+  if(S.panOk){$('#panNext').disabled=false;
+    if(S.panLast4)$('#hPan').textContent='PAN on file ••••'+S.panLast4+' — progress restored after refresh. Re-enter only to change it.';
+    $('#docPrev').classList.add('show');$('#panName').textContent='PAN document received (image not stored)';
+    $('#ocrStatus').textContent='Details restored — document image is never stored.'}
+  if(d.bankIfsc)$('#bankIfsc').value=d.bankIfsc;if(d.bankName)$('#bankName').value=d.bankName;
+  if(S.bankOk){$('#bankNext').disabled=false;
+    if(S.bankLast4)$('#bankAcct').placeholder='Account ••••'+S.bankLast4+' (restored)';
+    $$('#bankChecks li').forEach(li=>{li.classList.add('done');li.querySelector('.ci').textContent='✓'});
+    show('#bankResult','✓ Bank verified earlier — progress restored after refresh.')}
+  if(S.emailVerified){show('#emResult','✓ Email verified — progress restored after refresh.')}
+  if(S.faceOk){$('#camNext').disabled=false;
+    if(S.frameChecks)$$('#frameChecks li').forEach(li=>{const ok=S.frameChecks[li.dataset.fc];
+      li.classList.toggle('done',!!ok);li.querySelector('.ci').textContent=ok?'✓':'!'})}
+  if(S.kyc){$('#kycStateTag').textContent='VERIFIED';$('#kycStateTag').className='tag g';
+    show('#kycResult','✓ KYC VERIFIED (simulated) — restored after refresh. Loading is unlocked.')}
+  else if(S.liveOk||S.faceOk)$('#kycStateTag').textContent='IN PROGRESS';
+  renderLedger();S.kycStage=d.kycStage||0;checkStage0();syncKpis();
+  const stage=Math.min(Math.max(d.kycStage||0,0),5);kycStage(stage);
+  if(stage===4&&!S.liveOk){startLiveness(true);
+    // Camera cannot survive a refresh; re-acquire it (permission usually persists).
+    startCam().then(()=>{lastFrame=frameSignature();
+      if(stream)toast('Progress restored — camera reconnected for liveness')})}
+  if(S.emailVerified||stage>0)toast('KYC progress restored — refresh does not reset it');
+  return true}
+loadProfile();const restored=restoreState();if(!restored)syncKpis();probe();
 const start=(location.hash||'#overview').slice(1);if(TITLES[start])goto(start);else goto('overview');

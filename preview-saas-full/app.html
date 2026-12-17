@@ -145,6 +145,13 @@
 </div></div>
 
 <div class="kstage" data-stage="4"><div class="grid2">
+<div><div class="camwrap">
+<video id="camLive" autoplay playsinline muted hidden></video>
+<div class="camempty" id="liveCamEmpty"><b>Camera is off</b><p>Enable the camera to do the liveness prompts.<br>Progress so far is saved — a refresh will not lose it.</p></div>
+<div class="faceoval" id="liveFaceGuide" hidden></div>
+<div class="liveprompt" id="liveCamPrompt" hidden>Keep your face inside the oval</div></div>
+<div class="rowbtns"><button class="btn sm" id="liveCamStart">Enable camera</button></div>
+<div class="result" id="liveCamError"></div></div>
 <div class="panel"><h3>Liveness prompts</h3><p>Follow each prompt on camera. Motion between frames is really measured (frame differencing); turn/blink scoring is simulated and labelled.</p>
 <div class="note" id="livenessPrompt" style="font-weight:900">Look straight at the camera</div>
 <div class="prog" style="margin:18px 0"><i id="liveBar"></i></div>
