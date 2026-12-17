@@ -26,6 +26,16 @@ new_sqlite_classes = ["HouseholdDO"]
 
 [vars]
 PROPOSE_RATE_LIMIT_PER_MIN = "30"
+ALLOW_LIVE_KEYS = "false"
+ALLOW_SIMULATED_FALLBACK = "true"
+OTP_SMS_PROVIDER = "twilio"
+FACE_PROVIDER = "aws_rekognition"
+BANK_PROVIDER = "cashfree"
+CASHFREE_ENV = "sandbox"
+PAYMENTS_PROVIDER = "razorpay"
+PAYTM_WEBSITE = "WEBSTAGING"
+AI_PROVIDER = "gemini"
+SANDBOX_BASE_URL = "https://test-api.sandbox.co.in"
 # JUDGE_RESET_PASSCODE: set as a secret before any public deploy
 #   wrangler secret put JUDGE_RESET_PASSCODE
 # Unset = demo default "2839" (documented, simulated only).

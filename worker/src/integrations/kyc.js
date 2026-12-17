@@ -16,12 +16,12 @@ export const normalizePan = (v) => String(v ?? '').trim().toUpperCase();
 export function buildSandboxPanRequest(env, { pan, name }) {
   return {
     auth: {
-      url: `${env.SANDBOX_BASE_URL || 'https://api.sandbox.co.in'}/authenticate`,
+      url: `${env.SANDBOX_BASE_URL || 'https://test-api.sandbox.co.in'}/authenticate`,
       headers: { 'x-api-key': env.SANDBOX_API_KEY, 'x-api-secret': env.SANDBOX_API_SECRET, 'x-api-version': env.SANDBOX_API_VERSION || '1.0' },
       body: {},
     },
     verify: {
-      url: `${env.SANDBOX_BASE_URL || 'https://api.sandbox.co.in'}/kyc/pan/verify`,
+      url: `${env.SANDBOX_BASE_URL || 'https://test-api.sandbox.co.in'}/kyc/pan/verify`,
       headers: (token) => ({ authorization: token, 'x-api-key': env.SANDBOX_API_KEY, 'x-api-version': env.SANDBOX_API_VERSION || '1.0' }),
       body: {
         '@entity': 'in.co.sandbox.kyc.pan_verification.request',
