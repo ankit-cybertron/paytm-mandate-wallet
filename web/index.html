@@ -4,16 +4,16 @@
 <link rel="stylesheet" href="assets/site.css"></head><body>
 <div class="simbar">Paytm Lifafa · Simulated sandbox, integrations labelled per mode · No real money moves</div>
 <header class="site"><div class="nav">
-<a class="logo" href="index.html"><span class="logomark">L</span><span><span class="paytm">paytm<i>.</i></span> Lifafa<small>MANDATE WALLET</small></span></a>
+<a class="logo" href="index.html"><span class="logomark">L</span><span><span class="paytm">paytm<i>.</i></span> <span class="lifafa-script">Lifafa</span><small>MANDATE WALLET</small></span></a>
 <nav class="main"><a href="product.html" class="">Product</a><a href="solutions.html" class="">Solutions</a><a href="pricing.html" class="">Pricing</a><a href="security.html" class="">Security</a><a href="compliance.html" class="">Compliance</a><a href="developers.html" class="">Developers</a></nav><div class="sp"></div>
 <a class="signin" href="login.html">Sign in</a><a class="btn sm" href="signup.html">Get started</a>
 </div></header>
 <div class="hero"><div class="wrap">
 <div><div class="eyebrow">Paytm Lifafa — Mandate Wallet</div>
 <h1>Give the agent a purse.<br><span class="cy">Never the house keys.</span></h1>
-<p class="lede">Lifafa is an envelope: a capped purse you load with exactly what named payees may take, and nothing more. A governed wallet for any merchant or business payment — not just bills. Full KYC, named payees, hard caps and exact loads. AI reads the invoice and proposes; deterministic gates decide; you sign.</p>
+<p class="lede">The product is one thing: a household mandate purse. You name who may be paid, set hard caps, load exactly what is due, and sign once. Merchant and business lanes only test whether the same permission primitive generalises. The model proposes and expresses uncertainty. It never authorises money.</p>
 <div class="cta"><a class="btn cyan" href="signup.html">Start simulated onboarding</a><a class="btn ghostw" href="product.html">See how it works</a></div>
-<div class="trustline"><span><b>₹2,839</b> exact-load batch</span><span><b>0</b> attack false-allow</span><span><b>58</b> AI eval bills</span><span><b>24h</b> merchant quarantine</span></div></div>
+<div class="trustline"><span><b>₹2,839</b> exact-load batch</span><span><b>0</b> attack false-allow</span><span><b>58</b> self-authored eval bills (smoke test)</span><span><b>24h</b> merchant quarantine</span></div></div>
 <div style="position:relative"><div class="purse">
 <div class="top"><span>LIFAFA ENVELOPE · SIMULATED</span><span class="chip">KYC VERIFIED</span></div>
 <div class="bal">₹2,839 <small>loaded exactly · cap ₹6,000</small></div>
@@ -46,14 +46,14 @@
 </div></div></section>
 
 <section class="alt"><div class="wrap">
-<div class="sec-head reveal"><div class="eyebrow dark">One product, three sides</div><h2>Built for the payer, the merchant and the business.</h2></div>
+<div class="sec-head reveal"><div class="eyebrow dark">One household product</div><h2>Households first. Merchant and business lanes prove the same primitive generalises.</h2></div>
 <div class="tabs">
 <button class="tabbtn on" data-group="seg" data-pane="seg-user">Households</button>
 <button class="tabbtn" data-group="seg" data-pane="seg-merchant">Merchants</button>
 <button class="tabbtn" data-group="seg" data-pane="seg-business">Business</button></div>
 <div class="tabpane on" data-group="seg" id="seg-user"><div class="split">
 <div><h3 style="font-size:26px">Household money, governed before it moves</h3>
-<p style="color:var(--mut);line-height:1.7">Electricity, water, kirana, salon, school fees, supplier dues — one mandate naming who may be paid and how much. A verified spouse or adult co-resident can view and request; only the primary holder loads and signs. Parents are deliberately excluded from beneficiary access.</p>
+<p style="color:var(--mut);line-height:1.7">Electricity, water, kirana, salon, school fees, supplier dues — one mandate naming who may be paid and how much. Pilot scope: a verified spouse, partner or adult co-resident can view and request; only the primary holder loads and signs. Parents sit outside pilot scope, a scope choice rather than a principle: any expansion would be risk-based, with a verified household member, lower caps, and the primary holder liable and able to revoke instantly.</p>
 <ul class="ticks"><li>Duplicate-period check blocks double bills before debit</li><li>Amount jumps leave the batch for separate review</li><li>Paytm disputes with the biller for you, provisional credit first</li></ul>
 <a class="btn" href="user.html">For households</a></div>
 <div class="mock"><div class="num">USER PIPELINE</div>
@@ -64,7 +64,7 @@
 </div></div>
 <div class="tabpane" data-group="seg" id="seg-merchant"><div class="split">
 <div><h3 style="font-size:26px">Merchant money, governed before it exits</h3>
-<p style="color:var(--mut);line-height:1.7">Onboard once with merchant KYC and a locked settlement bank. Receipts settle only to that bank. Double-charges are refused, disputes refund the user provisionally while the merchant bears the case, and suspicious receipts are quarantined before exit.</p>
+<p style="color:var(--mut);line-height:1.7">Guaranteed exact funds, pre-loaded and mandate-checked before the sale. Fewer frauds and disputes, because duplicate charges are refused pre-debit and refunds go only to source. Reconciliation is done for you, with every receipt hash-chained to its mandate. And a scoped purse is how an agent can safely bring you orders. Settlement stays locked to your own verified bank; quarantine is the narrow exception for suspicious receipts, with notice and appeal.</p>
 <ul class="ticks"><li>Settlement bank locked at onboarding — wrong-bank settle refused</li><li>₹48,000 suspicious receipt frozen 24h, release only after review</li><li>Every receipt carries a liability hash</li></ul>
 <a class="btn" href="merchant.html">For merchants</a></div>
 <div class="mock"><div class="num">MERCHANT PIPELINE</div>
@@ -88,7 +88,7 @@
 
 <section><div class="wrap">
 <div class="sec-head reveal"><div class="eyebrow dark">How it works</div><h2>Seven steps, no silent debits.</h2></div>
-<div class="grid4"><div class="card reveal"><div class="num">01</div><h3>Identity first</h3><p>Consent, PAN upload with extraction, camera holding card and face in one frame, liveness prompts, review. Loading stays blocked until VERIFIED.</p></div><div class="card reveal"><div class="num">02</div><h3>Mandate, not balance</h3><p>Name the payees — billers, shops, suppliers — and set hard caps. Money outside the mandate cannot move.</p></div><div class="card reveal"><div class="num">03</div><h3>Exact load</h3><p>Load only what the batch needs, from your own verified bank, inside frequency and time bounds.</p></div><div class="card reveal"><div class="num">04</div><h3>AI proposes</h3><p>The bill reader extracts payee, amount and period from invoices and bills. It proposes; it has no payment authority.</p></div><div class="card reveal"><div class="num">05</div><h3>Gates decide</h3><p>Deterministic checks: named payee, cap, duplicate period, amount jump, refund destination, beneficiary rights.</p></div><div class="card reveal"><div class="num">06</div><h3>You sign</h3><p>GREEN items batch-sign. AMBER needs separate review. BLACK has no approve button at all.</p></div><div class="card reveal"><div class="num">07</div><h3>Receipt &amp; liability</h3><p>Every event is hash-chained with who bears the loss: mandate or firewall failure is Paytm's; warned-and-approved is yours.</p></div></div>
+<div class="grid4"><div class="card reveal"><div class="num">01</div><h3>Identity first</h3><p>Consent, PAN upload with extraction, camera holding card and face in one frame, liveness prompts, review. Loading stays blocked until VERIFIED.</p></div><div class="card reveal"><div class="num">02</div><h3>Mandate, not balance</h3><p>Name the payees — billers, shops, suppliers — and set hard caps. Money outside the mandate cannot move.</p></div><div class="card reveal"><div class="num">03</div><h3>Exact load</h3><p>Load only what the batch needs, from your own verified bank, inside frequency and time bounds.</p></div><div class="card reveal"><div class="num">04</div><h3>AI proposes, with uncertainty</h3><p>The model proposes and expresses uncertainty. It never authorises money. A smudged arrears line or an amount jump pulls the item out of the batch as AMBER, with an explanation of what it could not read.</p></div><div class="card reveal"><div class="num">05</div><h3>Gates decide</h3><p>Deterministic checks: named payee, cap, duplicate period, amount jump, refund destination, beneficiary rights.</p></div><div class="card reveal"><div class="num">06</div><h3>You sign</h3><p>GREEN items batch-sign. AMBER needs separate review. BLACK has no approve button at all.</p></div><div class="card reveal"><div class="num">07</div><h3>Receipt &amp; liability</h3><p>Every event is hash-chained with who bears the loss: mandate or firewall failure is Paytm's; warned-and-approved is yours.</p></div></div>
 </div></section>
 
 <section class="dark"><div class="wrap">
@@ -96,7 +96,7 @@
 <p class="lede" style="font-size:16px">Numbers below are from the hackathon build and its labelled evaluation sets — not production claims.</p></div>
 <div class="stats">
 <div class="stat reveal"><b data-count="2839" data-prefix="₹">₹2,839</b><span>exact-load GREEN batch signed end to end</span></div>
-<div class="stat reveal"><b data-count="58">58</b><span>labelled AI eval bills, 0 wrong acceptances (self-authored set)</span></div>
+<div class="stat reveal"><b data-count="58">58</b><span>self-authored AI eval bills, 0 wrong acceptances. A smoke test, not field accuracy</span></div>
 <div class="stat reveal"><b data-count="25">25</b><span>attack &amp; property tests passing, incl. injection and duplicates</span></div>
 <div class="stat reveal"><b>−₹20.97</b><span>wallet-only unit economics / user / month — attach must clear ≈₹43.19</span></div>
 </div></div></section>
@@ -114,7 +114,7 @@
 
 <section class="alt"><div class="wrap">
 <div class="sec-head reveal"><div class="eyebrow dark">Questions</div><h2>Before you ask.</h2></div>
-<div class="faq"><button>Is this only for bill payment?<span>+</span></button><div class="ans">No. Bills are one payee type. The mandate covers any named merchant or business payee — kirana, salon, school, supplier, contractor — under the same caps and gates.</div></div><div class="faq"><button>Can the AI move my money?<span>+</span></button><div class="ans">No. AI extracts and proposes. Deterministic gates validate, and a human signature bound to the proposal hash authorises. BLACK cases cannot be approved at all.</div></div><div class="faq"><button>What happens on a duplicate bill?<span>+</span></button><div class="ans">The duplicate-period ledger check refuses before debit — ₹0 moves. If a biller still claims arrears, Paytm disputes on your behalf with provisional credit.</div></div><div class="faq"><button>Is this a live Paytm product?<span>+</span></button><div class="ans">No. This is a simulated hackathon build. A funded pilot requires final PPSL PPI authorisation and Stage-0 evidence.</div></div>
+<div class="faq"><button>Is this only for bill payment?<span>+</span></button><div class="ans">No. Bills are one payee type. The mandate covers any named merchant or business payee — kirana, salon, school, supplier, contractor — under the same caps and gates.</div></div><div class="faq"><button>Why not UPI AutoPay with a cap, UPI Lite, a virtual card, or a low-balance account?<span>+</span></button><div class="ans">AutoPay caps a pull from your bank, UPI Lite and a low-balance account are smaller balances that can still spend anywhere, and a virtual card lets a merchant pull up to its limit. None gives you named payees plus an exact load, duplicate and arrears defence, a liability receipt, and a scoped mandate an agent may act inside and nothing outside it. That combination is Lifafa.</div></div><div class="faq"><button>Can the AI move my money?<span>+</span></button><div class="ans">No. The model proposes and expresses uncertainty. It never authorises money. Fixed gates validate, and a human signature bound to the proposal hash authorises. BLACK cases cannot be approved at all.</div></div><div class="faq"><button>What happens on a duplicate bill?<span>+</span></button><div class="ans">The duplicate-period ledger check refuses before debit — ₹0 moves. If a biller still claims arrears, Paytm disputes on your behalf with provisional credit.</div></div><div class="faq"><button>Is this a live Paytm product?<span>+</span></button><div class="ans">No. This is a simulated hackathon build. A funded pilot requires final PPSL PPI authorisation and Stage-0 evidence.</div></div>
 </div></section>
 <section><div class="wrap"><div class="ctaband reveal">
 <div><div class="eyebrow">Stage-0 pilot</div><h2 style="margin-bottom:8px">Give the agent a purse.<br>Never the house keys.</h2>
@@ -122,7 +122,7 @@
 <div class="cta-stack"><a class="btn white" href="signup.html">Create simulated account</a><a class="btn ghostw" href="app.html">Open dashboard</a></div>
 </div></div></section><footer class="site"><div class="wrap">
 <div class="footgrid">
-<div><a class="logo" href="index.html" style="color:#fff"><span class="logomark">L</span><span>paytm. Lifafa<small style="color:#7d94b8">MANDATE WALLET</small></span></a>
+<div><a class="logo" href="index.html" style="color:#fff"><span class="logomark">L</span><span>paytm. <span class="lifafa-script">Lifafa</span><small style="color:#7d94b8">MANDATE WALLET</small></span></a>
 <p style="line-height:1.7;font-size:14.5px;max-width:320px">Lifafa — an envelope with a hard cap. A capped purse for households, merchants and businesses. AI proposes, deterministic gates decide, you sign. Every rupee leaves a liability receipt.</p></div>
 <div><h4>Product</h4><a href="product.html">Mandate engine</a><a href="user.html">For households</a><a href="merchant.html">For merchants</a><a href="business.html">For business</a><a href="pricing.html">Pricing</a></div>
 <div><h4>Trust</h4><a href="security.html">Security</a><a href="compliance.html">Compliance</a><a href="app.html#kyc">Identity / KYC</a><a href="app.html#audit">Audit ledger</a></div>
