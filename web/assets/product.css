@@ -131,3 +131,33 @@ main{position:relative}
 #view-payments .grid3 .panel{min-height:300px}
 .feed li:last-child{border-bottom:none}
 .subpane .panel:last-child{margin-bottom:0}
+
+
+/* Designer loop 2 + marketing priority */
+.easy-start{display:none!important}
+body:has(.tour-dim) .easy-fab{display:none!important}
+.tour-dim{backdrop-filter:none;background:rgba(0,20,55,.5)}
+.tour-hl{outline:none!important}
+.tour-card .kicker{color:var(--navy,#002970)}
+.qhelp{width:24px;height:24px;font-size:12px;vertical-align:middle}
+.topbar .search input,.topbar .btn{min-height:44px;height:44px}
+#backendPill{min-height:44px;padding:0 14px}
+.view.on{padding-bottom:110px}
+.view.on::-webkit-scrollbar{width:6px}.view.on::-webkit-scrollbar-thumb{background:#c4d2e4;border-radius:99px}
+.capchips{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.capchips span{justify-content:space-between;padding:9px 12px;border-radius:12px}
+.capchips span:last-child{grid-column:1/-1;background:var(--navy,#002970);color:#fff}
+.capchips span:last-child b{color:#fff}
+#view-payments .grid3 .panel h3{min-height:30px}
+.btn{min-height:44px}.btn.sm{min-height:44px}
+.toggle{border-top:1px solid var(--line,#dce8f2);padding:13px 0}
+.sidefoot a{min-height:36px;display:flex;align-items:center}
+#sideSignOut{margin-top:12px;border-top:1px solid rgba(255,255,255,.16);padding-top:14px}
+.userchip .tag{margin-right:6px}
+h1,h2{font-family:Inter,system-ui,sans-serif!important;letter-spacing:-.025em}
+.sec-head .eyebrow{display:none}
+.pagehero{padding:40px 0 44px!important}
+.ctaband{padding:36px!important}
+footer.site .footgrid>div:first-child p{display:none}
+#simRules,#simBalance{background:#f7f9fc;color:var(--mut,#505050);font-size:13px}
+@media(max-width:640px){.capchips{grid-template-columns:1fr}}

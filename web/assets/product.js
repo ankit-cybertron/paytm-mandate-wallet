@@ -111,6 +111,9 @@ if(set){
   {label:'Integrations',nodes:[panels[1]]}
  ]);
 }
+/* Clean jargon titles */
+document.querySelectorAll('h3').forEach(h=>{if(h.textContent.includes('Merchant simulators'))h.childNodes[0].textContent='Merchant requests ';});
+const sr=document.querySelector('#simRules');if(sr){const fix=()=>{sr.value=sr.value.replace('approve GREEN','GREEN').replace('approve AMBER','AMBER')};fix();new MutationObserver(fix).observe(sr,{attributes:true});setInterval(fix,2000);}
 /* Marketing headings get ? where a long paragraph follows */
 if(!pay){
  document.querySelectorAll('.sec-head h2,.card h3').forEach(h=>{

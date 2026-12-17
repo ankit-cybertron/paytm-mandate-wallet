@@ -946,9 +946,9 @@ async function pollRealtime(force){
   if(!S.token||document.hidden&&!force)return;
   const j=await rbacFetch('/api/realtime?since='+(force?0:S.realtimeVersion));
   const tag=$('#realtimeTag');
-  if(!j||!j.ok){if(tag)tag.textContent='REALTIME: OFFLINE';return}
+  if(!j||!j.ok){if(tag)tag.textContent='Realtime offline';return}
   const d=j.data;const first=!S.realtimeReady;
-  if(tag)tag.textContent='REALTIME: LIVE · v'+d.version;
+  if(tag)tag.textContent='Realtime live';
   if(!force&&!d.changed&&!first)return;
   S.realtimeVersion=d.version;renderAccount(d.account);
   renderTransfers({inbox:d.inbox,outbox:d.outbox});

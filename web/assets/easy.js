@@ -112,5 +112,5 @@ fab.querySelector('.guide').addEventListener('click',tour);
 document.querySelectorAll('[data-tour-start]').forEach(function(b){b.addEventListener('click',function(e){e.preventDefault();tour()})});
 var force=/[?&]tour=1/.test(location.search),seen=false;
 try{seen=localStorage.getItem('lifafa-tour-seen')==='1'}catch(e){}
-if(force||(page==='index'&&!seen))setTimeout(tour,700);
+if(force)setTimeout(tour,700);
 })();
