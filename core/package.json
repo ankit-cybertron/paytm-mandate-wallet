@@ -1,0 +1,1 @@
+{"description":"Pure deterministic Mandate Wallet core (SIMULATED money only, zero dependencies)","main":"index.js","name":"mandate-wallet-core","private":true,"scripts":{"test":"node --test"},"type":"module","version":"0.1.0"}

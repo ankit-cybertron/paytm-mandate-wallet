@@ -1,0 +1,31 @@
+# Paytm Mandate Wallet — one Worker serves site (web/, primary) + /api/*.
+# SIMULATED money only. Do NOT deploy without Ankit approval (contract §6/§8).
+# The 2-page PDF is an export/print view of the site design (web/ owns it);
+# extensionless routes like /export fall back to the site shell.
+name = "paytm-mandate-wallet"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# Static site assets. run_worker_first sends /api/* to the Worker;
+# everything else is served from web/ with SPA fallback for site routes.
+[assets]
+directory = "../web"
+binding = "ASSETS"
+html_handling = "auto-trailing-slash"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
+# One Durable Object per household (single-threaded check+write).
+[[durable_objects.bindings]]
+name = "HOUSEHOLD"
+class_name = "HouseholdDO"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["HouseholdDO"]
+
+[vars]
+PROPOSE_RATE_LIMIT_PER_MIN = "30"
+# JUDGE_RESET_PASSCODE: set as a secret before any public deploy
+#   wrangler secret put JUDGE_RESET_PASSCODE
+# Unset = demo default "2839" (documented, simulated only).

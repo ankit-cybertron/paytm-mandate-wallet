@@ -1,0 +1,1 @@
+{"description":"Cloudflare Worker API + static site serving for Mandate Wallet (SIMULATED only)","main":"src/index.js","name":"mandate-wallet-worker","private":true,"scripts":{"dev":"node dev-server.mjs","test":"node --test"},"type":"module","version":"0.1.0"}
