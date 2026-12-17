@@ -58,7 +58,7 @@
 
 <!-- KYC -->
 <section class="view" id="view-kyc">
-<div class="vhead"><div><h2>Identity verification</h2><p>Mobile OTP, email code, PAN document, bank penny-drop model, then face verification holding the card beside your face — the Google-style pattern. When the SMS integration is sandbox-live the code is sent by the provider; otherwise it appears in a labelled simulated inbox. Images never leave this device.</p></div>
+<div class="vhead"><div><h2>Identity verification</h2><p>Mobile OTP, email code, PAN document, bank penny-drop model, then face verification holding the card beside your face — the Google-style pattern. Email codes are sent for real via Resend when configured (check that inbox — no code is shown here). Mobile OTP is <b>simulated</b> until Twilio Verify / MSG91 is configured, so its demo code appears in the labelled simulated SMS panel and no text is sent. Images never leave this device.</p></div>
 <span class="tag b" id="kycStateTag">NOT STARTED</span></div>
 <div class="steps" id="kycSteps">
 <span class="step on" data-ks="0"><i>1</i>Mobile &amp; email</span>
@@ -69,19 +69,19 @@
 <span class="step" data-ks="5"><i>6</i>Review</span></div>
 
 <div class="kstage on" data-stage="0"><div class="grid2">
-<div class="panel"><h3>Mobile verification</h3><p>Enter a 10-digit Indian mobile. The 6-digit OTP is requested from <code>POST /api/otp/send</code>; if that integration is simulated, the code appears in the labelled simulated SMS panel instead.</p>
+<div class="panel"><h3>Mobile verification <span class="tag a">SIMULATED</span></h3><p>Enter a 10-digit Indian mobile. <b>No real SMS is sent yet</b> — Twilio Verify needs an account upgrade plus Account SID, Auth Token and Verify Service SID (or MSG91 keys). Until then the demo code appears in the labelled simulated SMS panel.</p>
 <div class="field"><label>Mobile number</label><input id="mobNum" inputmode="numeric" maxlength="13" placeholder="98765 43210"><div class="hint" id="mobHint">Format: 10 digits, starting 6–9.</div></div>
-<div class="rowbtns"><button class="btn sm" id="mobSend">Send OTP</button><button class="btn sm ghost" id="mobResend" disabled>Resend</button></div>
+<div class="rowbtns"><button class="btn sm" id="mobSend">Send OTP (simulated)</button><button class="btn sm ghost" id="mobResend" disabled>Resend</button></div>
 <div class="field" style="margin-top:16px"><label>Enter OTP</label><input id="mobOtp" inputmode="numeric" maxlength="6" placeholder="6-digit code"><div class="hint" id="mobOtpHint">Expires in 5:00 · max 3 attempts.</div></div>
 <button class="btn sm dark" id="mobVerify" disabled>Verify mobile</button>
 <div class="result" id="mobResult"></div></div>
 <div>
-<div class="panel"><h3>SMS inbox</h3><p>Sandbox-live mode delivers by SMS; simulated mode shows the code here, labelled.</p>
-<div class="note" id="smsBox">No message yet. Send an OTP to see the simulated SMS here.</div></div>
-<div class="panel"><h3>Email verification</h3>
+<div class="panel"><h3>Simulated SMS inbox</h3><p>Mobile OTP is simulated until Twilio/MSG91 keys exist; the demo code shows here, labelled. Once a provider is live this panel stops showing codes.</p>
+<div class="note" id="smsBox"><b>Simulated SMS — no real text is sent.</b> Send an OTP and the demo code appears here.</div></div>
+<div class="panel"><h3>Email verification <span class="tag g">RESEND</span></h3><p>The code is emailed via the Resend API to the address below — open that inbox and enter it here. No code is shown on this page. Note: the Resend test sender only delivers to the Resend account owner email until a sending domain is verified.</p>
 <div class="field"><label>Email</label><input id="emAddr" type="email" placeholder="you@example.com"></div>
-<div class="rowbtns"><button class="btn sm" id="emSend">Send email code (simulated)</button></div>
-<div class="note" id="emBox" style="margin-top:14px">Simulated inbox: no code yet.</div>
+<div class="rowbtns"><button class="btn sm" id="emSend">Send email code via Resend</button></div>
+<div class="note" id="emBox" style="margin-top:14px">No code sent yet. It will arrive in the email inbox above, not on this page.</div>
 <div class="field" style="margin-top:14px"><label>Enter email code</label><input id="emOtp" maxlength="6" placeholder="6-digit code"></div>
 <button class="btn sm dark" id="emVerify" disabled>Verify email</button>
 <div class="result" id="emResult"></div></div>
@@ -274,7 +274,7 @@
 <a class="btn ghost" href="help.html">Full help centre</a></div>
 <div class="field" style="max-width:520px"><label>Search help</label><input id="appHelpSearch" placeholder="duplicate, OTP, quarantine, revoke…"></div>
 <div id="appFaqs">
-<div class="faq"><button>Mobile OTP not arriving?<span>+</span></button><div class="ans">In this simulated build the OTP appears in the Simulated SMS inbox panel. Codes expire in 5 minutes, allow 3 attempts, and resend unlocks after 30 seconds.</div></div>
+<div class="faq"><button>Mobile OTP not arriving?<span>+</span></button><div class="ans">Mobile OTP is simulated until Twilio/MSG91 is configured, so it appears in the Simulated SMS inbox panel and no text is sent. Email codes are sent via Resend to your real inbox. Codes expire in 5 minutes, allow 3 attempts, and resend unlocks after 30 seconds.</div></div>
 <div class="faq"><button>Face verification tips<span>+</span></button><div class="ans">Face inside the oval, PAN inside the rectangle, even lighting, no glare on the card. Frame checks measure brightness and sharpness on-device; retake if a check fails.</div></div>
 <div class="faq"><button>Duplicate bill charged?<span>+</span></button><div class="ans">The duplicate-period check refuses before debit (₹0). If the biller still claims arrears, a dispute is auto-filed with provisional credit.</div></div>
 <div class="faq"><button>Merchant receipt quarantined?<span>+</span></button><div class="ans">Suspicious receipts freeze 24h. Early release is refused; after cooldown plus review, release from the Merchant console.</div></div>

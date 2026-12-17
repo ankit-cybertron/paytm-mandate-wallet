@@ -38,36 +38,38 @@ async function get(path){
 // Key names are the expected environment variables; the status endpoint is
 // the source of truth once the backend is deployed alongside this site.
 const FALLBACK=[
- {id:'sms_otp',label:'SMS OTP',endpoints:'POST /api/otp/send · /api/otp/verify',
+ {id:'otp_sms',label:'SMS OTP',endpoints:'POST /api/otp/send · /api/otp/verify',
   mode:'simulated',missing_keys:['MSG91_AUTH_KEY','MSG91_TEMPLATE_ID','or TWILIO_ACCOUNT_SID','TWILIO_AUTH_TOKEN','TWILIO_VERIFY_SERVICE_SID']},
- {id:'pan_kyc',label:'PAN verification',endpoints:'POST /api/kyc/pan',
+ {id:'kyc_pan',label:'PAN verification',endpoints:'POST /api/kyc/pan',
   mode:'simulated',missing_keys:['SANDBOX_API_KEY','SANDBOX_API_SECRET']},
- {id:'face_kyc',label:'Face + liveness',endpoints:'POST /api/kyc/face',
+ {id:'face',label:'Face + liveness',endpoints:'POST /api/kyc/face',
   mode:'simulated',missing_keys:['AWS_ACCESS_KEY_ID','AWS_SECRET_ACCESS_KEY','or AZURE_FACE_ENDPOINT','AZURE_FACE_KEY']},
  {id:'bank_pennydrop',label:'Bank penny-drop',endpoints:'POST /api/bank/pennydrop',
   mode:'simulated',missing_keys:['RAZORPAYX_KEY_ID','RAZORPAYX_KEY_SECRET','or CASHFREE_CLIENT_ID','CASHFREE_CLIENT_SECRET']},
- {id:'email_otp',label:'Email OTP',endpoints:'POST /api/otp/send · /api/otp/verify',
+ {id:'email',label:'Email OTP',endpoints:'POST /api/otp/send · /api/otp/verify',
   mode:'simulated',missing_keys:['RESEND_API_KEY','RESEND_FROM_EMAIL']},
  {id:'auth_db',label:'Auth + database',endpoints:'JWT session · Cloudflare D1',
   mode:'simulated',missing_keys:['JWT_SECRET','D1 binding DB']},
  {id:'payments',label:'Paytm payments order',endpoints:'POST /api/payments/order',
   mode:'simulated',missing_keys:['PAYTM_MERCHANT_ID','PAYTM_MERCHANT_KEY']},
- {id:'ai_bill_parse',label:'AI bill parsing',endpoints:'POST /api/ai/parse-bill',
+ {id:'ai_bill_parsing',label:'AI bill parsing',endpoints:'POST /api/ai/parse-bill',
   mode:'simulated',missing_keys:['GEMINI_API_KEY','or OPENAI_API_KEY','or ANTHROPIC_API_KEY']},
 ];
 const BY_ID={};FALLBACK.forEach(i=>BY_ID[i.id]=i);
 // Accept the shapes a status endpoint plausibly returns:
 //  {integrations:[{id|name,label,mode|status,missing_keys|missing|env}]}
 //  {integrations:{sms_otp:{mode,missing_keys}}}  or the same at top level.
+const ALIAS={sms_otp:'otp_sms',email_otp:'email',pan_kyc:'kyc_pan',face_kyc:'face',ai_bill_parse:'ai_bill_parsing'};
 function normalise(raw){
   if(!raw||typeof raw!=='object')return null;
+  if(raw.data&&typeof raw.data==='object')raw=raw.data; // {ok,data:{integrations:[...]}} envelope
   let list=raw.integrations||raw.services||raw;
   if(list&&!Array.isArray(list)&&typeof list==='object')
     list=Object.keys(list).filter(k=>list[k]&&typeof list[k]==='object')
       .map(k=>Object.assign({id:k},list[k]));
   if(!Array.isArray(list)||!list.length)return null;
   return list.map(it=>{
-    const id=String(it.id||it.name||it.key||'').toLowerCase().replace(/[\s-]+/g,'_');
+    let id=String(it.id||it.name||it.key||'').toLowerCase().replace(/[\s-]+/g,'_');id=ALIAS[id]||id;
     const base=BY_ID[id]||{};
     const modeRaw=String(it.mode||it.status||it.state||
       (it.configured||it.live||it.enabled?'sandbox':'simulated')).toLowerCase();

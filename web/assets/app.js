@@ -1,6 +1,7 @@
 // Paytm Lifafa — Mandate Wallet dashboard. Real /api/* integration endpoints are
 // primary when they answer (sandbox-live); otherwise labelled simulated models run.
-// Simulated-safe: OTPs shown in labelled simulated inbox; KYC images stay in browser memory.
+// Email OTP goes through POST /api/otp/send (Resend when configured, code only in the real inbox);
+// mobile OTP is labelled simulated until Twilio Verify / MSG91 keys exist. KYC images stay in browser memory.
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const inr=n=>'₹'+Math.round(n).toLocaleString('en-IN');
 const S={api:false,seq:0,household:'household-demo-1',balance:0,kyc:false,mandate:false,
@@ -46,12 +47,24 @@ async function probe(){
   if(window.LifafaAPI)st=await LifafaAPI.renderInto($('#integrationsStatus'),true);
   if(st&&st.source==='api'){S.api=true;S.intg=st;
     const live=st.integrations.filter(i=>i.mode==='sandbox').length;
+    applyIntegrationLabels(st);
     setApi(true,`Integrations: ${live}/${st.integrations.length} sandbox live`,
       '/api/integrations/status OK — sandbox-live integrations call the provider, simulated ones run the labelled local model');
     return}
   if(location.protocol!=='file:'){
     try{const r=await fetch('/api/health');const j=await r.json();S.api=!!(r.ok&&j.ok)}catch(e){S.api=false}}
   setApi(S.api)}
+function applyIntegrationLabels(st){
+  const by={};st.integrations.forEach(i=>by[i.id]=i.mode);
+  S.emailLive=by.email==='sandbox';S.smsLive=by.otp_sms==='sandbox';
+  const em=$('#emSend');if(em)em.textContent=S.emailLive?'Send email code via Resend':'Send email code (simulated)';
+  const eb=$('#emBox');if(eb&&!S.emailSent)eb.innerHTML=S.emailLive
+    ?'<b>Resend live.</b> The code is emailed to the address above — check that inbox (and spam). No code is shown on this page.'
+    :'Simulated inbox: no code yet. (Resend keys not configured.)';
+  const mb=$('#mobSend');if(mb)mb.textContent=S.smsLive?'Send OTP by SMS':'Send OTP (simulated)';
+  const sb=$('#smsBox');if(sb&&!S.mobileSent)sb.innerHTML=S.smsLive
+    ?'SMS provider live. The code is texted to your handset — no code is shown on this page.'
+    :'<b>Simulated SMS — no real text is sent.</b> Mobile OTP stays simulated until Twilio Verify (upgrade + Account SID, Auth Token, Verify Service SID) or MSG91 keys are configured. The demo code appears here, labelled.'}
 function setApi(on,pill,info){const p=$('#backendPill');
   p.textContent=pill||(on?'Backend: connected (/api)':'Backend: simulated (labelled)');
   p.className='tag '+(on?'g':'a');
@@ -72,11 +85,12 @@ function otpFlow(cfg){const st={code:null,expiry:0,attempts:0,resendAt:0,timer:n
       try{remote=await cfg.remoteSend()}catch(e){remote=null}
       cfg.sendBtn.disabled=false}
     if(remote&&remote.error)return show(cfg.result,remote.error,'bad');
-    if(remote){st.mode='sandbox';st.remote=true;st.code=remote.code||'__remote__';
-      cfg.inbox.innerHTML=remote.code?cfg.message(remote.code,true)
-        :'<b>Sandbox SMS sent</b><br>The provider accepted the OTP request. Enter the code from the sandbox test inbox / handset. (No code is shown here in sandbox-live mode.)'}
-    else{st.code=makeOtp();cfg.inbox.innerHTML=cfg.message(st.code,false)}
-    S.otpMode=st.mode;
+    if(remote){st.mode=remote.mode||'live';st.remote=true;st.challengeId=remote.challengeId||null;
+      st.code=remote.code||'__remote__';
+      cfg.inbox.innerHTML=remote.inboxHtml||(remote.code?cfg.message(remote.code,st.mode)
+        :cfg.sentMessage(remote))}
+    else{st.mode='simulated';st.code=makeOtp();cfg.inbox.innerHTML=cfg.message(st.code,'simulated')}
+    if(cfg.onSent)cfg.onSent(st);
     st.expiry=Date.now()+5*60*1000;st.attempts=0;st.resendAt=Date.now()+30*1000;
     cfg.verifyBtn.disabled=false;
     if(cfg.resendBtn){cfg.resendBtn.disabled=true;setTimeout(()=>cfg.resendBtn.disabled=false,30000)}
@@ -89,40 +103,55 @@ function otpFlow(cfg){const st={code:null,expiry:0,attempts:0,resendAt:0,timer:n
     if(!st.code)return show(cfg.result,'Send a code first.','warn');
     if(Date.now()>st.expiry)return show(cfg.result,'Code expired. Resend and try again.','bad');
     if(st.attempts>=3)return show(cfg.result,'Too many attempts. Resend a new code.','bad');
-    if(st.remote&&cfg.remoteVerify){const verdict=await cfg.remoteVerify(cfg.input.value.trim(),st.code);
+    if(st.remote&&cfg.remoteVerify){const verdict=await cfg.remoteVerify(cfg.input.value.trim(),st);
       if(verdict!==true){st.attempts++;return show(cfg.result,
         (typeof verdict==='string'?verdict:'Incorrect code.')+` ${3-st.attempts} attempt(s) left.`,'bad')}}
     else if(cfg.input.value.trim()!==st.code){st.attempts++;return show(cfg.result,`Incorrect code. ${3-st.attempts} attempt(s) left.`,'bad')}
-    clearInterval(st.timer);cfg.hint.textContent='Verified.';await cfg.onVerified()});
+    clearInterval(st.timer);cfg.hint.textContent='Verified.';await cfg.onVerified(st)});
   return st}
 otpFlow({sendBtn:$('#mobSend'),resendBtn:$('#mobResend'),verifyBtn:$('#mobVerify'),input:$('#mobOtp'),
-  inbox:$('#smsBox'),hint:$('#mobOtpHint'),result:'#mobResult',sentToast:'OTP requested — see SMS inbox panel',
+  inbox:$('#smsBox'),hint:$('#mobOtpHint'),result:'#mobResult',sentToast:'OTP requested',onSent(st){S.mobileSent=true;S.mobileMode=st.mode;toast(st.mode==='live'?'OTP texted to your handset':'Simulated OTP — code shown in the labelled panel, no SMS sent')},
   validate(){const v=$('#mobNum').value.replace(/\D/g,'').replace(/^91(?=\d{10}$)/,'');
     const ok=/^[6-9]\d{9}$/.test(v);$('#mobHint').textContent=ok?'Valid Indian mobile format.':'Enter a valid 10-digit mobile starting 6–9.';
     $('#mobHint').className='hint '+(ok?'ok':'err');return ok},
   message:(code,sandbox)=>`<b>${sandbox?'Sandbox SMS · code returned by /api/otp/send':'Simulated SMS'} · Paytm Lifafa</b><br>Your verification code is <b style="font-size:20px;letter-spacing:3px">${code}</b>. Valid 5 minutes. Never share this code.${sandbox?'':' (No real SMS sent.)'}`,
   async remoteSend(){const mob=$('#mobNum').value.replace(/\D/g,'').replace(/^91(?=\d{10}$)/,'');
-    const r=await ext('/api/otp/send',{mobile:mob,channel:'sms',household_id:S.household});
+    const r=await ext('/api/otp/send',{mobile:mob,destination:mob,channel:'sms',household_id:S.household});
     if(!r)return null; // endpoint absent -> labelled simulated inbox
-    if(!apiOk(r))return{error:'OTP send failed ('+apiErr(r)+'). Simulated fallback not used silently — check Settings integration status.'};
-    const code=r.data&&(r.data.demo_otp||r.data.simulated_code||r.data.dev_otp||r.data.otp||r.data.code);
-    return code?{code:String(code)}:{sent:true}},
-  async remoteVerify(code,expected){const mob=$('#mobNum').value.replace(/\D/g,'').replace(/^91(?=\d{10}$)/,'');
-    const r=await ext('/api/otp/verify',{mobile:mob,code,channel:'sms',household_id:S.household});
-    if(!r)return code===expected?true:'Incorrect code.';
+    if(!apiOk(r))return{error:'OTP send failed ('+apiErr(r)+'). No silent fallback — check Settings integration status.'};
+    const d=(r.data&&r.data.data)||r.data||{};
+    if(d.simulated||d.mode==='simulated')return{mode:'simulated',challengeId:d.challenge_id,code:String(d.demo_otp||''),inboxHtml:d.demo_otp?null:'<b>Simulated SMS.</b> Demo code echo is disabled on the server (SIMULATED_OTP_ECHO=false), so no code can be shown. No real SMS was sent.'};
+    return{mode:'live',challengeId:d.challenge_id,provider:d.provider,destinationMasked:d.destination_masked}},
+  async remoteVerify(code,st){const mob=$('#mobNum').value.replace(/\D/g,'').replace(/^91(?=\d{10}$)/,'');
+    const r=await ext('/api/otp/verify',{mobile:mob,destination:mob,challenge_id:st.challengeId,code,channel:'sms',household_id:S.household});
+    if(!r)return code===st.code?true:'Incorrect code.';
     return apiOk(r)?true:('OTP rejected: '+apiErr(r)+'.')},
-  async onVerified(){S.mobileVerified=true;
-    show('#mobResult',S.otpMode==='sandbox'
-      ?'✓ Mobile verified via sandbox OTP (/api/otp/send + /api/otp/verify).'
-      :'✓ Mobile verified (simulated OTP model: expiry, attempts and resend cooldown enforced).');
-    await receipt('MOBILE_VERIFIED','OTP verified · '+(S.otpMode==='sandbox'?'sandbox SMS':'simulated SMS'),0);feed('<b>Mobile verified.</b> OTP model passed.');notify('Mobile verified','OTP checks passed.');checkStage0()}});
+  async onVerified(st){S.mobileVerified=true;
+    show('#mobResult',st&&st.mode==='live'
+      ?'✓ Mobile verified via SMS OTP (/api/otp/send + /api/otp/verify).'
+      :'✓ Mobile verified (SIMULATED OTP — no SMS sent; Twilio/MSG91 not configured).');
+    await receipt('MOBILE_VERIFIED','OTP verified · '+(st&&st.mode==='live'?'SMS provider':'simulated SMS'),0);feed('<b>Mobile verified.</b> OTP model passed.');notify('Mobile verified','OTP checks passed.');checkStage0()}});
 otpFlow({sendBtn:$('#emSend'),verifyBtn:$('#emVerify'),input:$('#emOtp'),inbox:$('#emBox'),
-  hint:$('#emResult'),result:'#emResult',sentToast:'Email code in simulated inbox',
+  hint:$('#emResult'),result:'#emResult',sentToast:'Email code requested',
+  onSent(st){S.emailSent=true;S.emailMode=st.mode;toast(st.mode==='live'?'Code emailed via Resend — check that inbox':'Simulated email code shown in the labelled panel')},
   validate(){const ok=/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test($('#emAddr').value.trim());
     if(!ok)show('#emResult','Enter a valid email address.','bad');return ok},
-  message:code=>`<b>Simulated inbox · Paytm Lifafa</b><br>Your email verification code is <b style="font-size:20px;letter-spacing:3px">${code}</b>. Valid 5 minutes. (No real email sent.)`,
-  async onVerified(){S.emailVerified=true;show('#emResult','✓ Email verified (simulated).');
-    await receipt('EMAIL_VERIFIED','Email code verified · simulated inbox',0);checkStage0()}});
+  message:code=>`<b>Simulated inbox · Paytm Lifafa</b><br>Your demo email code is <b style="font-size:20px;letter-spacing:3px">${code}</b>. Valid 5 minutes. (No real email sent — Resend not configured.)`,
+  sentMessage:r=>`<b>Code sent via Resend</b> to ${r.destinationMasked||'your email'}.<br>Open that inbox (check spam too) and enter the 6-digit code below. It expires in 5 minutes and is never shown on this page.`,
+  async remoteSend(){const email=$('#emAddr').value.trim().toLowerCase();
+    const r=await ext('/api/otp/send',{email,destination:email,channel:'email',household_id:S.household});
+    if(!r)return null; // endpoint absent -> labelled simulated inbox
+    if(!apiOk(r))return{error:'Email OTP send failed ('+apiErr(r)+'). With the Resend test sender (onboarding@resend.dev) mail only delivers to the Resend account owner email until a domain is verified. No simulated fallback was used.'};
+    const d=(r.data&&r.data.data)||r.data||{};
+    if(d.simulated||d.mode==='simulated')return{mode:'simulated',challengeId:d.challenge_id,code:String(d.demo_otp||'')};
+    return{mode:'live',challengeId:d.challenge_id,provider:d.provider||'resend',destinationMasked:d.destination_masked}},
+  async remoteVerify(code,st){const email=$('#emAddr').value.trim().toLowerCase();
+    const r=await ext('/api/otp/verify',{email,destination:email,challenge_id:st.challengeId,code,channel:'email',household_id:S.household});
+    if(!r)return code===st.code?true:'Incorrect code.';
+    return apiOk(r)?true:('Email code rejected: '+apiErr(r)+'.')},
+  async onVerified(st){S.emailVerified=true;
+    show('#emResult',st&&st.mode==='live'?'✓ Email verified via Resend OTP.':'✓ Email verified (simulated).');
+    await receipt('EMAIL_VERIFIED','Email code verified · '+(st&&st.mode==='live'?'Resend':'simulated inbox'),0);checkStage0()}});
 function checkStage0(){$('#stage0Next').disabled=!S.mobileVerified;
   if(S.mobileVerified)$('#kycStateTag').textContent='MOBILE VERIFIED'}
 $('#stage0Next').addEventListener('click',()=>kycStage(1));
