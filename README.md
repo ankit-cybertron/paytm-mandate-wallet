@@ -3,6 +3,10 @@
 **Paytm Build for India AI Hackathon, Gurugram, 19 Dec 2026 (devSemble)**
 Team Quantified Minds: Ankit Kumar Tiwari, Akshat Mishra, Shivansh Singh
 
+**Live demo:** https://paytm-mandate-wallet.ankit-cybertron.workers.dev
+**Demo video:** https://drive.google.com/file/d/1lr3E-xcNunfGzw_Ga7bvfmzQA91Jwjbk/view?usp=drivesdk
+**Pitch PDF:** https://drive.google.com/file/d/1h_2x7XEQ4Bf0dgvTnHUK2oO2F0ZcYXha/view?usp=drivesdk
+
 > **SIMULATED DEMO.** No real money, no real KYC, no real BBPS, no real
 > payment keys anywhere in this project. Every screen and receipt is
 > labelled SIMULATED. A funded pilot would come only after final PPSL PPI
