@@ -53,3 +53,41 @@ String signatures are refused — the binding is checked server-side.
 
 Tests: `node --test` in this folder (full live journey, static serving,
 rate limit, idempotency). Core tests: `node --test` in `../core`.
+
+## Real-integration adapters — Paytm Lifafa (local only, not deployed)
+
+`src/integrations/` adds provider adapters behind env-key detection.
+**No keys = labelled simulated mode** (same response shape, `simulated:true`,
+`mode:"simulated"`). **Adding keys switches that integration to
+live-sandbox provider calls** — OTP/email really send, AI/KYC/face really
+call out; money providers accept test/sandbox keys only (live Razorpay keys
+/ Cashfree production are blocked unless `ALLOW_LIVE_KEYS=true`; Paytm PG is
+hard-pinned to the staging host). Set `ALLOW_SIMULATED_FALLBACK=false` to get
+503 instead of simulated responses. Full env list: `.env.example`
+(secrets via `wrangler secret put`, never in `wrangler.toml`).
+
+| Route | Adapter(s) | Required env (any one provider) |
+|---|---|---|
+| `GET /api/integrations/status` | registry | — (reports mode/provider/missing env **names only**) |
+| `POST /api/otp/send` `{channel:"sms"\|"email", destination}` | MSG91 Flow / Twilio Verify / Resend | `MSG91_AUTH_KEY`+`MSG91_TEMPLATE_ID`, or `TWILIO_ACCOUNT_SID`+`TWILIO_AUTH_TOKEN`+`TWILIO_VERIFY_SERVICE_SID`, or `RESEND_API_KEY`+`RESEND_FROM_EMAIL` |
+| `POST /api/otp/verify` `{challenge_id, code}` | as above; issues HS256 JWT session | `JWT_SECRET` for real tokens (else sim-labelled) |
+| `POST /api/kyc/pan` `{pan, name}` | Sandbox.co.in (Quicko) | `SANDBOX_API_KEY`+`SANDBOX_API_SECRET` (DigiLocker = OAuth consent flow, documented not wired) |
+| `POST /api/kyc/face` `{image_base64, reference_base64?}` | AWS Rekognition Detect/CompareFaces (SigV4) / Azure Face | `AWS_ACCESS_KEY_ID`+`AWS_SECRET_ACCESS_KEY` or `AZURE_FACE_ENDPOINT`+`AZURE_FACE_KEY` (Face Liveness needs session + client capture, documented not faked) |
+| `POST /api/bank/pennydrop` `{account_number, ifsc, name}` † | RazorpayX validation / Cashfree sync | `RAZORPAYX_KEY_ID`+`RAZORPAYX_KEY_SECRET` or `CASHFREE_CLIENT_ID`+`CASHFREE_CLIENT_SECRET` |
+| `POST /api/payments/order` `{amount_paise}` † | Razorpay Orders test / Paytm PG staging (AES checksum) | `RAZORPAY_KEY_ID`+`RAZORPAY_KEY_SECRET` or `PAYTM_MERCHANT_ID`+`PAYTM_MERCHANT_KEY` |
+| `POST /api/ai/parse-bill` `{bill_text}` | OpenAI / Anthropic / Gemini structured extraction → local parser fallback | `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` |
+
+† `Idempotency-Key` required (honoured on all integration POSTs; same
+key+body replays, different body 409). All integration POSTs are
+rate-limited per IP/actor+destination (OTP send 5/10min, verify 15/10min,
+others 20–30/min). OTP codes are stored only as SHA-256(salt:destination:code)
+with 5-min expiry, 5 attempts, single use, 30s resend cooldown — real logic
+in simulated mode too; simulated sends return `demo_otp` (disable with
+`SIMULATED_OTP_ECHO=false`). Provider selection via `OTP_SMS_PROVIDER`,
+`FACE_PROVIDER`, `BANK_PROVIDER`, `PAYMENTS_PROVIDER`, `AI_PROVIDER`.
+Auth/DB: JWT HS256 via WebCrypto (`src/integrations/auth.js`); D1 schema in
+`db/schema.sql` (binding `DB`; KV `SESSION_KV` for revocation/rate limits;
+OTP/idempotency/bucket state is in-memory until D1/KV/DO wiring).
+Tests: `node --test test/integrations.test.js` (mocked fetch, no real calls).
+Before first live use, re-check Sandbox/Azure request shapes against current
+provider docs (flagged in `kyc.js`/`face.js`).

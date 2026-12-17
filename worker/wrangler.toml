@@ -29,3 +29,17 @@ PROPOSE_RATE_LIMIT_PER_MIN = "30"
 # JUDGE_RESET_PASSCODE: set as a secret before any public deploy
 #   wrangler secret put JUDGE_RESET_PASSCODE
 # Unset = demo default "2839" (documented, simulated only).
+
+# --- Integrations (Paytm Lifafa): see worker/.env.example for the full list.
+# Keys/secrets go in via `wrangler secret put <NAME>`, never here. Only
+# non-secret switches belong in [vars], e.g.:
+# [vars] additions: OTP_SMS_PROVIDER, FACE_PROVIDER, BANK_PROVIDER,
+# PAYMENTS_PROVIDER, AI_PROVIDER, ALLOW_SIMULATED_FALLBACK, SIMULATED_OTP_ECHO.
+# D1 (schema worker/db/schema.sql) and KV, after approval:
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "paytm-lifafa"
+# database_id = "<id>"
+# [[kv_namespaces]]
+# binding = "SESSION_KV"
+# id = "<id>"

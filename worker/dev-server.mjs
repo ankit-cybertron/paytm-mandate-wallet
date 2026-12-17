@@ -31,7 +31,7 @@ const ASSETS = {
     }
   },
 };
-const env = { ASSETS, JUDGE_RESET_PASSCODE: process.env.JUDGE_RESET_PASSCODE };
+const env = { ...process.env, ASSETS }; // integration keys via shell env (see worker/.env.example)
 
 const server = createServer(async (req, res) => {
   try {

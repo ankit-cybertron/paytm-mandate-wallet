@@ -1,4 +1,4 @@
-# Paytm Mandate Wallet
+# Paytm Lifafa — Mandate Wallet
 
 **Paytm Build for India AI Hackathon, Gurugram, 19 Dec 2026 (devSemble)**
 Team Quantified Minds: Ankit Kumar Tiwari, Akshat Mishra, Shivansh Singh

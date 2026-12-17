@@ -6,6 +6,7 @@
 // household demo). All money logic lives in ../../core (pure).
 import * as C from '../../core/index.js';
 import { parseBillText } from './billParser.js';
+import { isIntegrationRoute, handleIntegrationRequest } from './integrations/index.js';
 
 export const DEFAULT_JUDGE_PASSCODE = '2839'; // demo only; override JUDGE_RESET_PASSCODE secret
 const json = (status, payload) => new Response(JSON.stringify(payload), {
@@ -193,6 +194,9 @@ export default {
     const url = new URL(request.url);
     if (request.method === 'OPTIONS' && url.pathname.startsWith('/api/')) return json(204, { ok: true });
     if (!url.pathname.startsWith('/api/')) return serveStatic(request, env);
+    // Real-integration adapters (OTP/KYC/face/bank/payments/AI/status):
+    // async provider calls, handled outside the household DO.
+    if (isIntegrationRoute(url.pathname)) return handleIntegrationRequest(request, env);
 
     let body = {};
     if (request.method === 'POST') {

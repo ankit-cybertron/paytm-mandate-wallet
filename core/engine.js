@@ -418,7 +418,10 @@ export function gateProposal(state, cmd = {}) {
   if (!biller) reasons.push('NEW_BILLER');
   else if (p.amount_paise > biller.cap_paise || paidThisMonthPaise(s, now) + p.amount_paise > s.mandate.monthly_cap_paise) reasons.push('CAP_BREACH');
   if (reasons.length) verdict = 'BLACK';
-  else if (s.paid_bills[paidKey(s, p)]
+  else if (Object.values(s.proposals).some(q => q.proposal_id !== p.proposal_id
+      && q.biller_id === p.biller_id && q.period === p.period
+      && ['GATED_GREEN','GATED_AMBER','PAID'].includes(q.state) && !p.revision_of)
+    || s.paid_bills[paidKey(s, p)]
     || (Object.keys(s.paid_bills).some(k => k.startsWith([s.household_id, p.biller_id, p.period].join('|') + '|'))
       // Same biller+period with a new bill_id is a double-bill attempt and is
       // blocked, UNLESS it declares itself a revision of the paid bill; a

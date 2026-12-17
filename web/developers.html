@@ -1,0 +1,79 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Developers · Paytm Lifafa — Mandate Wallet</title><meta name="description" content="">
+<link rel="stylesheet" href="assets/site.css"></head><body>
+<div class="simbar">Simulated product preview · No real money, KYC, bank or merchant is touched · Not deployed</div>
+<header class="site"><div class="nav">
+<a class="logo" href="index.html"><span class="logomark">L</span><span><span class="paytm">paytm<i>.</i></span> Lifafa<small>MANDATE WALLET</small></span></a>
+<nav class="main"><a href="product.html" class="">Product</a><a href="solutions.html" class="">Solutions</a><a href="pricing.html" class="">Pricing</a><a href="security.html" class="">Security</a><a href="compliance.html" class="">Compliance</a><a href="developers.html" class="on">Developers</a></nav><div class="sp"></div>
+<a class="signin" href="login.html">Sign in</a><a class="btn sm" href="signup.html">Get started</a>
+</div></header>
+<div class="pagehero"><div class="wrap">
+<div class="crumb"><a href="index.html">Home</a> &nbsp;/&nbsp; Developers</div>
+<div class="eyebrow" style="margin-top:22px">Developers</div><h1>Propose via API. Gates decide. Humans sign.</h1>
+<p class="lede">The same deterministic core behind the Lifafa dashboard, exposed over HTTP. Each integration runs sandbox-live when its keys are configured and falls back to a labelled simulated model when they are not — the status section below says which, per integration.</p><div class="cta"><a class="btn cyan" href="#sandbox">Get sandbox access</a><a class="btn ghostw" href="app.html#audit">Inspect the ledger</a></div></div></div>
+<section><div class="wrap"><div class="split">
+<div class="reveal"><div class="eyebrow dark">Quickstart</div><h2>Three calls to a signed batch.</h2>
+<p style="color:var(--mut);line-height:1.7">Create a mandate, submit a proposal extracted from an invoice, then collect the human signature. The API returns gate verdicts — GREEN, AMBER, BLOCK, BLACK — never silent debits.</p>
+<ul class="ticks"><li>Idempotency-Key required on every write</li><li>Amounts in integer paise</li><li>Signature bound to proposal hash</li></ul></div>
+<pre class="reveal">POST /api/mandates
+{ "payees": [{"name":"Electricity","cap_paise":200000}] }
+
+POST /api/proposals
+Idempotency-Key: inv-441
+{ "payee":"Supplier #441","amount_paise":60000,
+   "period":"2026-12","source":"invoice-ai" }
+→ { "verdict":"GREEN","proposal_id":"p_…",
+     "hash":"sha256:…" }
+
+POST /api/proposals/p_…/sign
+{ "signature":"…" }  → receipt, hash-chained</pre>
+</div></div></section>
+<section class="alt"><div class="wrap">
+<div class="sec-head reveal"><div class="eyebrow dark">Reference</div><h2>Core endpoints (simulated).</h2></div>
+<table class="reveal"><tr><th>Endpoint</th><th>Purpose</th><th>Notes</th></tr>
+<tr><td><code>POST /api/kyc/simulate</code></td><td>Advance KYC state machine</td><td>Images never uploaded in demo</td></tr>
+<tr><td><code>POST /api/mandates</code></td><td>Create named-payee mandate</td><td>Caps in paise</td></tr>
+<tr><td><code>POST /api/loads</code></td><td>Exact load from own bank</td><td>Frequency &amp; time bounds</td></tr>
+<tr><td><code>POST /api/proposals</code></td><td>Submit AI-extracted proposal</td><td>Returns gate verdict</td></tr>
+<tr><td><code>POST /api/proposals/:id/sign</code></td><td>Human signature</td><td>Bound to proposal hash</td></tr>
+<tr><td><code>POST /api/merchant/settle</code></td><td>Settle to locked bank</td><td>Wrong bank refused</td></tr>
+<tr><td><code>GET /api/ledger</code></td><td>Hash-chained receipts</td><td>JSON export</td></tr>
+<tr><td><code>GET /api/integrations/status</code></td><td>Per-integration mode + missing key names</td><td>Sandbox live vs Simulated, never guessed</td></tr>
+<tr><td><code>POST /api/otp/send</code> · <code>/api/otp/verify</code></td><td>Mobile OTP send + verify</td><td>Simulated inbox fallback, labelled</td></tr>
+<tr><td><code>POST /api/kyc/pan</code></td><td>PAN verification</td><td>Format + holder-type checks locally first</td></tr>
+<tr><td><code>POST /api/kyc/face</code></td><td>Face + liveness check summary</td><td>No image leaves the device in preview</td></tr>
+<tr><td><code>POST /api/bank/pennydrop</code></td><td>Bank penny-drop + name match</td><td>Own-bank lock for loads and exits</td></tr>
+<tr><td><code>POST /api/payments/order</code></td><td>Create payment order for a signed batch</td><td>Amount in integer paise</td></tr>
+<tr><td><code>POST /api/ai/parse-bill</code></td><td>AI bill / invoice parsing</td><td>Proposal only — gates still decide</td></tr>
+<tr><td><code>GET /api/health</code></td><td>Service health</td><td>Simulated flag always true</td></tr></table>
+</div></section>
+<section id="integrations"><div class="wrap">
+<div class="sec-head reveal"><div class="eyebrow dark">Integration status</div><h2>Sandbox live, or simulated — stated, not implied.</h2>
+<p>Every external dependency (SMS OTP, PAN, face, penny-drop, payments, AI parsing) reports its own mode. With keys configured it runs against the provider sandbox; without them the frontend runs the same flow against a labelled local model. This table is read from the backend when it answers.</p></div>
+<div id="integrationsStatus" class="reveal"><p class="intg-note">Checking integration status…</p></div>
+</div></section>
+<section id="webhooks"><div class="wrap"><div class="split">
+<div class="reveal"><div class="eyebrow dark">Webhooks</div><h2>Verdicts, not surprises.</h2>
+<p style="color:var(--mut);line-height:1.7">Subscribe to proposal verdicts, quarantine events, dispute outcomes and settlement confirmations. Payloads are signed and replay-safe.</p></div>
+<pre class="reveal">{ "event":"proposal.verdict",
+  "proposal_id":"p_…",
+  "verdict":"AMBER",
+  "reason":"amount_jump_+140%",
+  "amount_paise":298000 }</pre>
+</div></div></section>
+<section class="alt" id="sandbox"><div class="wrap"><div class="ctaband reveal">
+<div><div class="eyebrow">Sandbox</div><h2>Build against the simulated core.</h2><p class="lede" style="font-size:16px">The dashboard runs the same flows end to end. No keys are issued on this preview site.</p></div>
+<a class="btn white" href="app.html">Open dashboard</a></div></div></section>
+<footer class="site"><div class="wrap">
+<div class="footgrid">
+<div><a class="logo" href="index.html" style="color:#fff"><span class="logomark">L</span><span>paytm. Lifafa<small style="color:#7d94b8">MANDATE WALLET</small></span></a>
+<p style="line-height:1.7;font-size:14.5px;max-width:320px">Lifafa — an envelope with a hard cap. A capped purse for households, merchants and businesses. AI proposes, deterministic gates decide, you sign. Every rupee leaves a liability receipt.</p></div>
+<div><h4>Product</h4><a href="product.html">Mandate engine</a><a href="user.html">For households</a><a href="merchant.html">For merchants</a><a href="business.html">For business</a><a href="pricing.html">Pricing</a></div>
+<div><h4>Trust</h4><a href="security.html">Security</a><a href="compliance.html">Compliance</a><a href="app.html#kyc">Identity / KYC</a><a href="app.html#audit">Audit ledger</a></div>
+<div><h4>Developers</h4><a href="developers.html">API reference</a><a href="developers.html#webhooks">Webhooks</a><a href="developers.html#sandbox">Sandbox</a><a href="help.html">Help centre</a></div>
+<div><h4>Company</h4><a href="about.html">About &amp; team</a><a href="solutions.html">Solutions</a><a href="help.html">Support</a><a href="login.html">Sign in</a><a href="signup.html">Create account</a></div>
+</div>
+<div class="footbottom"><span>Simulated hackathon product. Funded pilot only after final PPSL PPI authorisation, a signed payer and Stage-0 thresholds. Nothing here is a live financial service.</span><span>Quantified Minds · Build for India AI Hackathon, Gurugram</span></div>
+</div></footer>
+<script src="assets/integrations.js"></script><script src="assets/integrations.js"></script><script src="assets/site.js"></script></body></html>
