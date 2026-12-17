@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Dashboard · Paytm Lifafa — Mandate Wallet</title>
-<link rel="stylesheet" href="assets/app.css"><link rel="stylesheet" href="assets/easy.css"></head><body>
+<link rel="stylesheet" href="assets/app.css"><link rel="stylesheet" href="assets/easy.css"><link rel="stylesheet" href="assets/product.css"></head><body>
 <div class="simbar" id="simbar">Paytm Lifafa dashboard · Checking integration modes… · No real money moves</div>
 <div class="shell">
 <aside>
@@ -31,7 +31,7 @@
 
 <!-- OVERVIEW -->
 <section class="view on" id="view-overview">
-<div class="vhead"><div><h2 id="greeting">Good evening</h2><p id="overviewLead">Complete identity verification to unlock loading. Every rupee stays capped to named payees; merchant money stays locked until settlement rules pass.</p></div>
+<div class="vhead"><div><h2 id="greeting">Good evening</h2><p id="overviewLead">Complete identity verification to unlock loading.</p></div>
 <button class="btn" id="overviewCta" data-goto="kyc">Complete KYC</button></div>
 <div class="kpis">
 <div class="kpi"><span>Account balance</span><b id="kpiAccount">₹1,00,000</b><small id="kpiAccountSub">Simulated starting balance · realtime</small></div>
@@ -177,10 +177,10 @@
 
 <!-- PAYMENTS -->
 <section class="view" id="view-payments">
-<div class="vhead"><div><h2>Mandate &amp; payments</h2><p>Named payees, hard caps, exact load. AI proposes, gates decide, you sign. AMBER never enters a batch; BLACK has no approve button.</p></div>
+<div class="vhead"><div><h2>Mandate &amp; payments</h2><p>Named payees · hard caps · exact load · you sign.</p></div>
 <span class="tag n" id="payStateTag">KYC REQUIRED</span></div>
 <div class="grid3">
-<div class="panel"><h3>1 · Mandate</h3><p>Electricity cap ₹2,000 · Kirana+salon ₹1,500 · Supplier ₹2,500 · Monthly cap <span id="mandateCapText">₹6,000</span>. Spouse shares this same account under a ₹2,000/txn sub-limit (GREEN approvals only); parents outside pilot scope.</p>
+<div class="panel"><h3>1 · Mandate</h3><div class="capchips"><span>Electricity <b>₹2,000</b></span><span>Kirana+salon <b>₹1,500</b></span><span>Supplier <b>₹2,500</b></span><span>Monthly <b id="mandateCapText">₹6,000</b></span></div>
 <div class="rowbtns"><button class="btn sm" id="mandateBtn">Create mandate</button><button class="btn sm ghost" id="beneBtn">Activate spouse access</button></div>
 <div class="result" id="mandateResult"></div></div>
 <div class="panel"><h3>2 · Exact load</h3>
@@ -327,4 +327,4 @@
 </div></section>
 </main></div>
 <div class="toast" id="toast"></div>
-<script src="assets/integrations.js"></script><script src="assets/app.js"></script><script src="assets/easy.js"></script></body></html>
+<script src="assets/integrations.js"></script><script src="assets/app.js"></script><script src="assets/easy.js"></script><script src="assets/product.js"></script></body></html>

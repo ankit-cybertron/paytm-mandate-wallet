@@ -87,13 +87,13 @@ function syncKpis(){$('#kpiBal').textContent=inr(S.balance);$('#kpiKyc').textCon
     mt.className='tag '+(!S.merchant.onboarded?'n':S.merchant.frozen?'a':'g')}
   const lead=$('#overviewLead'),cta=$('#overviewCta');
   if(lead&&cta){
-    if(!S.kyc){lead.textContent='Complete identity verification to unlock loading. Every rupee stays capped to named payees; merchant money stays locked until settlement rules pass.';
+    if(!S.kyc){lead.textContent='Complete identity verification to unlock loading.';
       cta.textContent='Complete KYC';cta.dataset.goto='kyc'}
-    else if(!S.mandate){lead.textContent='Identity verified. Create the mandate next: named payees and hard caps gate every load and payment.';
+    else if(!S.mandate){lead.textContent='Identity verified. Create your mandate next.';
       cta.textContent='Create mandate';cta.dataset.goto='payments'}
-    else if(S.balance<=0&&!S.signed){lead.textContent='Mandate active. Load the exact amount from your own verified bank, then run the AI proposal through the gates.';
+    else if(S.balance<=0&&!S.signed){lead.textContent='Mandate active. Load the exact amount.';
       cta.textContent='Load purse';cta.dataset.goto='payments'}
-    else{lead.textContent='Mandate active and purse funded. Review gated batches, merchant settlement and the hash-chained audit ledger — or revoke and exit to your own bank.';
+    else{lead.textContent='Purse funded. Review your gated batch.';
       cta.textContent='Review payments';cta.dataset.goto='payments'}}
   const m=S.merchant,capSub=(id,t)=>{const e=$(id);if(e)e.textContent=t};
   capSub('#mReceiptsSub',!m.txns?'Demo set: ₹850 + ₹1,240 + ₹499'
