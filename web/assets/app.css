@@ -148,3 +148,6 @@ img,video,canvas{max-width:100%}
 :root{--navy:#002970;--navy2:#003a8c;--blue:#002970;--cyan:#00BAF2;--ink:#101010;--mut:#505050;--line:#dce8f2;--bg:#f7f9fc;--shadow:0 18px 44px rgba(0,41,112,.12)}
 
 .lifafa-script{font-family:'Great Vibes',cursive;font-size:30px;font-weight:400;letter-spacing:0;line-height:.8;vertical-align:-4px}
+
+/* Lovable finished build port, 17 Dec 2026: gate palette, navy elevation */
+:root{--wash:#e0f5fd;--wash-soft:#f2fbff;--wash-deep:#cdeffd;--gate-green:#067647;--gate-green-soft:#eafaf1;--gate-amber:#b45309;--gate-amber-soft:#fff8eb;--gate-black:#101010;--gate-black-soft:#f0f0f0;--elev-card:0 4px 20px rgba(0,41,112,.06);--elev-lift:0 18px 50px -12px rgba(0,41,112,.18);--ease-soft:cubic-bezier(.2,.7,.2,1)}
