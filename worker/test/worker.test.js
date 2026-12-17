@@ -3,11 +3,15 @@ import assert from 'node:assert/strict';
 import worker, { __resetMemoryForTests } from '../src/index.js';
 import { createSignature } from '../../core/index.js';
 
-let seq = 0;
+let seq = 0, TOKEN = null;
 async function call(method, path, body, { env = {}, key } = {}) {
+  if (!TOKEN) { const lr = await worker.fetch(new Request('http://demo.test/api/auth/login', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: 'business@lifafa.in', demo: true }) }), env);
+    TOKEN = (await lr.json()).data.token; }
   const res = await worker.fetch(new Request('http://demo.test' + path, {
     method,
-    headers: { 'content-type': 'application/json', ...(method === 'POST' ? { 'idempotency-key': key ?? `test-${++seq}` } : {}) },
+    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + TOKEN, ...(method === 'POST' ? { 'idempotency-key': key ?? `test-${++seq}` } : {}) },
     body: method === 'POST' ? JSON.stringify(body ?? {}) : undefined,
   }), env);
   return { status: res.status, body: await res.json() };
@@ -114,8 +118,9 @@ test('live API journey: KYC→mandate→beneficiary→load→GREEN batch→dupli
 });
 
 test('mutating call without Idempotency-Key refused; unknown API route JSON 404', async () => {
+  await call('GET', '/api/health'); // establishes TOKEN
   const res = await worker.fetch(new Request('http://demo.test/api/load', {
-    method: 'POST', headers: { 'content-type': 'application/json' },
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + TOKEN },
     body: JSON.stringify({ amount_paise: 100, source_bank_id: 'own-bank' }),
   }), {});
   assert.equal(res.status, 400);

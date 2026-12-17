@@ -2,6 +2,7 @@
 // primary when they answer (sandbox-live); otherwise labelled simulated models run.
 // Email OTP goes through POST /api/otp/send (Resend when configured, code only in the real inbox);
 // No mobile/SMS verification in this flow. KYC images stay in browser memory.
+(()=>{
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const inr=n=>'₹'+Math.round(n).toLocaleString('en-IN');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -11,7 +12,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const ACCOUNT_EMAIL=(localStorage.getItem('mw_user')||'').trim().toLowerCase();
 if(localStorage.getItem('mw_session')!=='1'||!ACCOUNT_EMAIL){
   location.replace('login.html?next=app.html'+(location.hash||''));
-  throw new Error('Redirecting to sign in');
+  return; // redirecting to sign in; halt without an uncaught exception
 }
 function householdFor(email){let h=0;for(const c of email)h=((h*31)+c.charCodeAt(0))>>>0;
   return 'household-'+h.toString(36)+'-'+email.replace(/[^a-z0-9]+/g,'-').slice(0,28)}
@@ -20,14 +21,14 @@ const S={api:false,seq:0,household:householdFor(ACCOUNT_EMAIL),accountEmail:ACCO
   emailVerified:false,verifiedEmail:'',panOk:false,bankOk:false,faceOk:false,liveOk:false,
   ledger:[],lastHash:'GENESIS',notifs:[],notifUnread:0,notifSeeded:false,
   merchant:{onboarded:false,receipts:0,avail:0,quar:0,disp:0,settledTotal:0,txns:false,disputed:false,settled:false,frozen:false,clockAdvanced:false,earlyTried:false},
-  signed:false,kycStage:0,liveIdx:0,email:'',frameChecks:null};
+  signed:false,kycStage:0,liveIdx:0,email:'',frameChecks:null,receiptKeys:[]};
 const STORE_KEY='lifafa_state_v1';
 function saveState(){try{sessionStorage.setItem(STORE_KEY,JSON.stringify({
   owner:S.accountEmail,balance:S.balance,kyc:S.kyc,mandate:S.mandate,cap:S.cap,
   pendingTotal:S.pendingTotal,pendingText:S.pendingText,pendingIds:S.pendingIds,
   emailVerified:S.emailVerified,verifiedEmail:S.verifiedEmail,panOk:S.panOk,
   bankOk:S.bankOk,faceOk:S.faceOk,liveOk:S.liveOk,ledger:S.ledger,lastHash:S.lastHash,
-  merchant:S.merchant,signed:S.signed,kycStage:S.kycStage,liveIdx:S.liveIdx,
+  merchant:S.merchant,signed:S.signed,kycStage:S.kycStage,liveIdx:S.liveIdx,receiptKeys:S.receiptKeys,
   notifs:S.notifs.slice(0,30),notifUnread:S.notifUnread,notifSeeded:S.notifSeeded,
   email:$('#emAddr')?$('#emAddr').value.trim():S.email,
   name:$('#fName')?$('#fName').value:'',dob:$('#fDob')?$('#fDob').value:'',
@@ -38,6 +39,8 @@ function saveState(){try{sessionStorage.setItem(STORE_KEY,JSON.stringify({
 function clearState(){try{sessionStorage.removeItem(STORE_KEY)}catch(e){}}
 addEventListener('pagehide',saveState);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)saveState()});
+function clearResult(sel){const r=$(sel);if(r){r.className='result';r.textContent=''}}
+function clearResults(sels){sels.forEach(clearResult)}
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),3400)}
 function show(sel,msg,cls='ok'){const r=$(sel);if(r){r.className='result show '+cls;r.textContent=msg}}
 function prefOn(name){const v=localStorage.getItem('mw_pref_'+name);return v===null?true:v==='1'}
@@ -45,16 +48,28 @@ function notify(title,body,cls='c'){const t=(title+' '+body).toLowerCase();
   if(t.includes('amber')&&!prefOn('notifAmber'))return;
   if(t.includes('quarantine')&&!prefOn('notifQuar'))return;
   if((t.includes('batch signed')||t.includes('green batch'))&&!prefOn('notifGreen'))return;
-  if(S.notifs[0]&&S.notifs[0].title===title&&S.notifs[0].body===body)return;
+  if(S.notifs.some(n=>n.title===title&&n.body===body))return;
   S.notifs.unshift({title,body,cls});S.notifs=S.notifs.slice(0,30);S.notifUnread++;
   renderNotifs();saveState()}
-function renderNotifs(){const c=$('#notifCount');if(c)c.textContent=S.notifUnread;
+function renderNotifs(){const c=$('#notifCount');
+  if(c){c.textContent=S.notifUnread>9?'9+':S.notifUnread;c.hidden=S.notifUnread<=0}
+  const nb=$('#notifBtn');if(nb)nb.setAttribute('aria-label',
+    'Notifications, '+S.notifUnread+' unread');
   const f=$('#notifFeed');if(f)f.innerHTML=S.notifs.map(n=>`<li><span class="dot ${esc(n.cls)}"></span><span><b>${esc(n.title)}</b> ${esc(n.body)}</span></li>`).join('')||'<li>No notifications.</li>'}
 async function sha256(str){try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(str));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}catch(e){let h=0;for(const c of str)h=(h*31+c.charCodeAt(0))>>>0;return 'fallback-'+h.toString(16)}}
-async function receipt(event,detail,amount){const hash=await sha256(S.lastHash+'|'+event+'|'+detail+'|'+amount+'|'+Date.now());
-  S.ledger.push({n:S.ledger.length+1,event,detail,amount,hash,prev:S.lastHash});S.lastHash=hash;renderLedger();syncKpis();saveState();return hash}
+async function receipt(event,detail,amount,opts={}){
+  // One-shot demo events (refusals, verifications) must not duplicate in the
+  // audit ledger on repeat clicks or refresh-restore replays.
+  const key=opts.once||null;
+  if(key&&S.receiptKeys.includes(key))return null;
+  if(key)S.receiptKeys.push(key);
+  const ts=Date.now();
+  const hash=await sha256(S.lastHash+'|'+event+'|'+detail+'|'+amount+'|'+ts);
+  S.ledger.push({n:S.ledger.length+1,event,detail,amount,hash,prev:S.lastHash,ts});
+  S.lastHash=hash;clearResult('#chainResult');renderLedger();syncKpis();saveState();return hash}
 function renderLedger(){$('#ledgerBody').innerHTML=S.ledger.length?S.ledger.map(r=>`<tr><td>${r.n}</td><td><b>${esc(r.event)}</b></td><td>${esc(r.detail)}</td><td>${r.amount?inr(r.amount):'—'}</td><td><code>${esc(r.hash.slice(0,20))}…</code></td></tr>`).join(''):'<tr><td colspan="5" style="color:var(--mut)">No events yet.</td></tr>'}
-function feed(msg,cls='c'){const li=document.createElement('li');li.innerHTML=`<span class="dot ${cls}"></span><span>${msg}</span>`;$('#feed').prepend(li)}
+function feed(msg,cls='c'){if([...$('#feed').children].some(li=>li.textContent.replace(/\s+/g,' ').trim()===msg.replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim()))return;
+  const li=document.createElement('li');li.innerHTML=`<span class="dot ${cls}"></span><span>${msg}</span>`;$('#feed').prepend(li)}
 function syncKpis(){$('#kpiBal').textContent=inr(S.balance);$('#kpiKyc').textContent=S.kyc?'Verified':'Pending';
   $('#kpiMandate').textContent=S.mandate?'Active':'Not created';$('#kpiReceipts').textContent=S.ledger.length;
   const sub=$('#kpiMandateSub');if(sub)sub.textContent='3 named payees · '+inr(S.cap)+' cap';
@@ -64,25 +79,48 @@ function syncKpis(){$('#kpiBal').textContent=inr(S.balance);$('#kpiKyc').textCon
   $('#payStateTag').className='tag '+(S.kyc?'g':'n');
   $('#mReceipts').textContent=inr(S.merchant.receipts);$('#mAvail').textContent=inr(S.merchant.avail);
   $('#mQuar').textContent=inr(S.merchant.quar);$('#mDisp').textContent=S.merchant.disp;
-  const mt=$('#merchTag');if(mt&&S.merchant.onboarded){mt.textContent=S.merchant.frozen?'QUARANTINE ACTIVE':'ONBOARDED · BANK LOCKED';mt.className='tag '+(S.merchant.frozen?'a':'g')}
+  const mt=$('#merchTag');if(mt){mt.textContent=!S.merchant.onboarded?'NOT ONBOARDED':S.merchant.frozen?'QUARANTINE ACTIVE':'ONBOARDED · BANK LOCKED';
+    mt.className='tag '+(!S.merchant.onboarded?'n':S.merchant.frozen?'a':'g')}
+  const lead=$('#overviewLead'),cta=$('#overviewCta');
+  if(lead&&cta){
+    if(!S.kyc){lead.textContent='Complete identity verification to unlock loading. Every rupee stays capped to named payees; merchant money stays locked until settlement rules pass.';
+      cta.textContent='Complete KYC';cta.dataset.goto='kyc'}
+    else if(!S.mandate){lead.textContent='Identity verified. Create the mandate next: named payees and hard caps gate every load and payment.';
+      cta.textContent='Create mandate';cta.dataset.goto='payments'}
+    else if(S.balance<=0&&!S.signed){lead.textContent='Mandate active. Load the exact amount from your own verified bank, then run the AI proposal through the gates.';
+      cta.textContent='Load purse';cta.dataset.goto='payments'}
+    else{lead.textContent='Mandate active and purse funded. Review gated batches, merchant settlement and the hash-chained audit ledger — or revoke and exit to your own bank.';
+      cta.textContent='Review payments';cta.dataset.goto='payments'}}
+  const m=S.merchant,capSub=(id,t)=>{const e=$(id);if(e)e.textContent=t};
+  capSub('#mReceiptsSub',!m.txns?'Demo set: ₹850 + ₹1,240 + ₹499'
+    :m.quar>0?'Gross, incl. '+inr(m.quar)+' quarantined'
+    :m.disputed?'Gross, before the ₹499 dispute refund':'Gross recorded receipts');
+  capSub('#mAvailSub',m.settledTotal>0?'Settled so far '+inr(m.settledTotal)+' · own bank only':'Own verified bank only');
+  capSub('#mQuarSub',m.frozen?(m.clockAdvanced?'Cooldown elapsed · review to release':'24h cooldown running · early release refused'):'24h cooldown + review');
+  capSub('#mDispSub',m.disputed?'₹499 provisional credit issued':'Provisional credit to user');
+  capSub('#mOnboardCopy',m.onboarded?'Kirana demo store onboarded. Merchant KYC verified; settlement bank locked to merchant-own-bank.'
+    :'Kirana demo store. Onboarding verifies merchant KYC and locks the settlement bank before any receipt can settle.');
   syncGates()}
-function syncGates(){const payReady=S.kyc&&S.mandate;
+function syncGates(){const payReady=S.kyc&&S.mandate&&(typeof canDo!=='function'||canDo('mandate:write'));
   const set=(id,on)=>{const el=$(id);if(el)el.disabled=!on};
   set('#mandateBtn',S.kyc&&!S.mandate);set('#beneBtn',payReady);
   set('#loadBtn',payReady);set('#proposeBtn',payReady);
   set('#signBtn',payReady&&S.pendingTotal>0&&S.balance>=S.pendingTotal);
   set('#dupBtn',payReady&&S.signed);set('#amberBtn',payReady);set('#blackBtn',payReady);
   set('#revokeBtn',S.mandate);set('#exitBtn',S.kyc&&(S.balance>0||S.mandate));
-  set('#mOnboard',!S.merchant.onboarded);set('#mTxns',S.merchant.onboarded&&!S.merchant.txns);
-  set('#mDup',S.merchant.txns);set('#mDispute',S.merchant.txns&&!S.merchant.disputed);
-  set('#mSettleWrong',S.merchant.onboarded);set('#mSettle',S.merchant.onboarded&&S.merchant.avail>0);
-  set('#mFreeze',S.merchant.onboarded&&!S.merchant.frozen);
+  const merchWrite=typeof canDo!=='function'||canDo('merchant:write');
+  set('#mOnboard',merchWrite&&!S.merchant.onboarded);set('#mTxns',merchWrite&&S.merchant.onboarded&&!S.merchant.txns);
+  set('#mDup',merchWrite&&S.merchant.txns);set('#mDispute',S.merchant.txns&&!S.merchant.disputed);
+  set('#mSettleWrong',merchWrite&&S.merchant.onboarded);set('#mSettle',(typeof canDo!=='function'||canDo('merchant:settle'))&&S.merchant.onboarded&&S.merchant.avail>0);
+  set('#mFreeze',merchWrite&&S.merchant.onboarded&&!S.merchant.frozen);
   set('#mReleaseEarly',S.merchant.frozen&&!S.merchant.clockAdvanced);
   set('#mClock',S.merchant.frozen&&!S.merchant.clockAdvanced);
   set('#mRelease',S.merchant.frozen&&S.merchant.clockAdvanced)}
 /* ---------- navigation ---------- */
 const TITLES={overview:['Overview','Purse, mandate and merchant controls in one place.'],kyc:['Identity / KYC','Email, PAN, bank and face verification.'],payments:['Mandate & payments','Named payees, exact load, gated signing.'],merchant:['Merchant','Settlement, disputes and quarantine.'],audit:['Audit & admin','Hash-chained liability ledger.'],settings:['Settings','Profile, notifications, limits, devices.'],help:['Help','Guides for every flow.']};
-function goto(v){$$('#sideNav button').forEach(b=>b.classList.toggle('on',b.dataset.view===v));
+function goto(v){const np=$('#notifPanel');if(np&&!np.hidden){np.hidden=true;
+    $('#notifBtn').setAttribute('aria-expanded','false')}
+  $$('#sideNav button').forEach(b=>b.classList.toggle('on',b.dataset.view===v));
   $$('.view').forEach(x=>x.classList.toggle('on',x.id==='view-'+v));
   $('#topTitle').textContent=TITLES[v][0];$('#topSub').textContent=TITLES[v][1];
   history.replaceState(null,'','#'+v);window.scrollTo({top:0,behavior:'smooth'});
@@ -112,11 +150,17 @@ async function probe(){
     return}
   if(location.protocol!=='file:'){
     try{const r=await fetch('/api/health');const j=await r.json();S.api=!!(r.ok&&j.ok)}catch(e){S.api=false}}
-  setApi(S.api)}
+  setApi(S.api);
+  const bar=$('#simbar');if(bar&&!S.api)bar.textContent='Paytm Lifafa dashboard · Labelled simulated model (no backend here) · No real money moves';
+  const et=$('#emModeTag');if(et&&!S.emailLive){et.textContent='SIMULATED INBOX';et.className='tag a'}}
 function applyIntegrationLabels(st){
+  const live=st.integrations.filter(i=>i.mode==='sandbox').length;
+  const bar=$('#simbar');if(bar)bar.textContent='Paytm Lifafa dashboard · Integrations '+live+'/'+st.integrations.length+' sandbox-live, rest labelled simulated · No real money moves';
   const by={};st.integrations.forEach(i=>by[i.id]=i.mode);
   S.emailLive=by.email==='sandbox';
   const em=$('#emSend');if(em)em.textContent=S.emailLive?'Send email code via Resend':'Send email code (simulated)';
+  const et=$('#emModeTag');if(et){et.textContent=S.emailLive?'RESEND LIVE':'SIMULATED INBOX';et.className='tag '+(S.emailLive?'g':'a')}
+  const kl=$('#kycLead');if(kl)kl.textContent='Email code, PAN document, bank penny-drop model, then face verification holding the card beside your face — the Google-style pattern. '+(S.emailLive?'The email code is sent for real via Resend: open that inbox and enter it here, no code is shown on this page.':'Email runs in the labelled simulated inbox until Resend keys are configured; no real email is sent.')+' Images never leave this device.';
   const eb=$('#emBox');if(eb&&!S.emailSent)eb.innerHTML=S.emailLive
     ?'<b>Resend live.</b> The code is emailed to the address above — check that inbox (and spam). No code is shown on this page.'
     :'Simulated inbox: no code yet. (Resend keys not configured.)';
@@ -127,7 +171,7 @@ function setApi(on,pill,info){const p=$('#backendPill');
   $('#apiInfo').textContent=info||(on?'/api/health OK — API primary':'No /api/* here — labelled simulated model runs the same gates');
   $('#apiTag').textContent=on?'CONNECTED':'SIMULATED';$('#apiTag').className='tag '+(on?'g':'a')}
 async function api(path,payload){if(!S.api)return null;
-  try{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':'saas-'+(++S.seq)+'-'+path},
+  try{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':'saas-'+(++S.seq)+'-'+path,...(S.token?{Authorization:'Bearer '+S.token}:{})},
     body:JSON.stringify({household_id:S.household,...payload})});return await r.json().catch(()=>null)}
   catch(e){S.api=false;setApi(false);toast('Backend dropped — labelled simulated model continues');return null}}
 /* ---------- Email OTP (Resend) ---------- */
@@ -146,6 +190,7 @@ function otpFlow(cfg){const st={code:null,expiry:0,attempts:0,resendAt:0,timer:n
       cfg.inbox.innerHTML=remote.inboxHtml||(remote.code?cfg.message(remote.code,st.mode)
         :cfg.sentMessage(remote))}
     else{st.mode='simulated';st.code=makeOtp();cfg.inbox.innerHTML=cfg.message(st.code,'simulated')}
+    clearResult(cfg.result);
     if(cfg.onSent)cfg.onSent(st);
     st.expiry=Date.now()+5*60*1000;st.attempts=0;st.resendAt=Date.now()+30*1000;
     cfg.verifyBtn.disabled=false;
@@ -190,7 +235,7 @@ otpFlow({sendBtn:$('#emSend'),resendBtn:$('#emResend'),verifyBtn:$('#emVerify'),
     return apiOk(r)?true:('Email code rejected: '+apiErr(r)+'.')},
   async onVerified(st){S.emailVerified=true;S.verifiedEmail=$('#emAddr').value.trim().toLowerCase();$('#emFallback').hidden=true;
     show('#emResult',st&&st.mode==='live'?'✓ Email verified via Resend OTP.':'✓ Email verified (simulated).');
-    await receipt('EMAIL_VERIFIED','Email code verified · '+(st&&st.mode==='live'?'Resend':'simulated inbox'),0);checkStage0()}});
+    await receipt('EMAIL_VERIFIED','Email code verified · '+(st&&st.mode==='live'?'Resend':'simulated inbox'),0,{once:'EMAIL_VERIFIED'});checkStage0()}});
 $('#emFallback').addEventListener('click',()=>{S.emailFallbackOnce=true;$('#emSend').click()});
 function checkStage0(){$('#stage0Next').disabled=!S.emailVerified;
   if(S.emailVerified&&!S.kyc&&S.kycStage===0)$('#kycStateTag').textContent='EMAIL VERIFIED';saveState()}
@@ -242,7 +287,7 @@ $('#panNext').addEventListener('click',async()=>{
   const mode=r&&apiOk(r)?'verified via /api/kyc/pan (sandbox)'
     :r?'local checks passed · PAN endpoint returned '+apiErr(r)+' (labelled)'
     :'PAN format + 18+ validated · extraction simulated';
-  await receipt('PAN_SUBMITTED',mode,0);
+  await receipt('PAN_SUBMITTED',mode,0,{once:'PAN_SUBMITTED'});
   toast(r&&apiOk(r)?'PAN verified (sandbox)':'PAN accepted — simulated mode, labelled in ledger');
   kycStage(2)});
 /* ---------- bank penny-drop model ---------- */
@@ -262,7 +307,7 @@ $('#bankVerify').addEventListener('click',async()=>{if(!validateBank())return sh
     S.bankOk=true;$('#bankNext').disabled=false;
     $$('#bankChecks li').forEach(li=>{li.classList.add('done');li.querySelector('.ci').textContent='✓'});
     show('#bankResult',`✓ Penny-drop verified (${mode}). Name match ${score}%. This is now your locked own bank for loads and exits.`);
-    await receipt('BANK_VERIFIED','Penny-drop · '+mode+' · name match '+score+'%',0);saveState()};
+    await receipt('BANK_VERIFIED','Penny-drop · '+mode+' · name match '+score+'%',0,{once:'BANK_VERIFIED'});saveState()};
   const r=await ext('/api/bank/pennydrop',{account_number:$('#bankAcct').value.replace(/\D/g,''),
     ifsc:$('#bankIfsc').value.trim().toUpperCase(),name:$('#bankName').value.trim(),household_id:S.household});
   if(explicitFail(r))return show('#bankResult','✕ Penny-drop rejected by /api/bank/pennydrop: '+apiErr(r),'bad');
@@ -324,7 +369,7 @@ $('#camNext').addEventListener('click',async()=>{
   const mode=r&&apiOk(r)?'check summary accepted by /api/kyc/face (sandbox)'
     :r?'pixel checks passed · face endpoint returned '+apiErr(r)+' (labelled)'
     :'pixel checks passed · match simulated';
-  await receipt('FACE_FRAME_CAPTURED','Card+face frame · '+mode,0);
+  await receipt('FACE_FRAME_CAPTURED','Card+face frame · '+mode,0,{once:'FACE_FRAME_CAPTURED'});
   kycStage(4);await startCam();startLiveness()});
 /* liveness with real frame-difference motion */
 const PROMPTS=['Look straight at the camera','Turn your head left','Turn your head right','Blink slowly'];
@@ -348,7 +393,7 @@ $('#liveConfirm').addEventListener('click',async()=>{const m=motionScore();
   const li=$$('#liveChecks li')[liveIdx];li.classList.add('done');li.querySelector('.ci').textContent='✓';
   liveIdx++;S.liveIdx=liveIdx;saveState();$('#liveBar').style.width=(liveIdx/PROMPTS.length*100)+'%';
   if(liveIdx<PROMPTS.length){$('#livenessPrompt').textContent=PROMPTS[liveIdx];lastFrame=frameSignature()}
-  else{S.liveOk=true;S.liveIdx=0;saveState();await receipt('LIVENESS_PASSED','Prompt sequence · motion measured · scoring simulated',0);stopCam();kycStage(5)}});
+  else{S.liveOk=true;S.liveIdx=0;saveState();await receipt('LIVENESS_PASSED','Prompt sequence · motion measured · scoring simulated',0,{once:'LIVENESS_PASSED'});stopCam();kycStage(5)}});
 function renderReview(){const rows=[['Email code (Resend)',S.emailVerified],['PAN document',S.panOk],
   ['Bank penny-drop',S.bankOk],['Face + card frame',S.faceOk],['Liveness',S.liveOk]];
   $('#reviewChecks').innerHTML=rows.map(([t,ok])=>`<li class="${ok?'done':''}"><span class="ci">${ok?'✓':'!'}</span><div>${t}<small>${ok?'Passed (simulated-safe model)':'Incomplete'}</small></div></li>`).join('')}
@@ -359,10 +404,12 @@ $('#kycSubmit').addEventListener('click',async()=>{
   if(body&&!apiOk(body))return show('#kycResult','✕ Backend KYC refused: '+apiErr(body)+'. Loading remains blocked.','bad');
   S.kyc=true;$('#kycStateTag').textContent='VERIFIED';$('#kycStateTag').className='tag g';
   show('#kycResult','✓ KYC VERIFIED (simulated). '+(body?'Backend /api/kyc/simulate confirmed.':'Local model confirmed — backend not connected here.')+' Loading is now unlocked.');syncGates();
-  await receipt('KYC_VERIFIED','Email+PAN+bank+face+liveness · simulated',0);
+  await receipt('KYC_VERIFIED','Email+PAN+bank+face+liveness · simulated',0,{once:'KYC_VERIFIED'});
   feed('<b>KYC verified.</b> Mandate and loading unlocked.');notify('KYC verified','Loading unlocked.');syncKpis();saveState()});
 $('#kycRestart').addEventListener('click',()=>{stopCam();captured=false;
   Object.assign(S,{kyc:false,mandate:false,emailVerified:false,verifiedEmail:'',panOk:false,bankOk:false,faceOk:false,liveOk:false,liveIdx:0,panLast4:'',bankLast4:'',frameChecks:null,pendingTotal:0,pendingText:'',pendingIds:[],signed:false});
+  S.receiptKeys=S.receiptKeys.filter(k=>!['EMAIL_VERIFIED','PAN_SUBMITTED','BANK_VERIFIED','FACE_FRAME_CAPTURED','LIVENESS_PASSED','KYC_VERIFIED'].includes(k));
+  clearResults(['#emResult','#bankResult','#camError','#liveCamError','#kycResult','#mandateResult','#loadResult','#signResult','#dupResult','#amberResult','#blackResult','#exitResult']);
   clearState();checkStage0();
   $('#kycStateTag').textContent='NOT STARTED';$('#kycStateTag').className='tag b';
   $('#panNext').disabled=true;$('#bankNext').disabled=true;$('#camNext').disabled=true;
@@ -385,9 +432,9 @@ $('#mandateBtn').addEventListener('click',async()=>{if(needKyc())return;
     monthly_cap_paise:S.cap*100});
   if(r&&!apiOk(r)&&apiErr(r)!=='An active mandate already exists; revoke it first.')
     return show('#mandateResult','✕ Backend mandate refused: '+apiErr(r),'bad');
-  S.mandate=true;
+  S.mandate=true;clearResults(['#exitResult','#loadResult','#signResult']);
   show('#mandateResult',`✓ Mandate active: 3 named payees, monthly cap ${inr(S.cap)}. Caps do not multiply across beneficiaries.${r?' Backend mandate confirmed.':' Local model — backend not connected here.'}`);
-  await receipt('MANDATE_CREATED','3 named payees · cap '+inr(S.cap),0);syncKpis()});
+  await receipt('MANDATE_CREATED','3 named payees · cap '+inr(S.cap),0,{once:'MANDATE_CREATED'});syncKpis()});
 $('#beneBtn').addEventListener('click',async()=>{if(needMandate())return;
   const inv=await api('/api/beneficiary/invite',{relation:'spouse',same_address:true});
   if(inv&&!apiOk(inv)&&!/already exists/i.test(apiErr(inv)))
@@ -396,7 +443,7 @@ $('#beneBtn').addEventListener('click',async()=>{if(needMandate())return;
   if(con&&!apiOk(con)&&!/Cannot consent from state ACTIVE/i.test(apiErr(con)))
     return show('#mandateResult','✕ Beneficiary consent refused: '+apiErr(con),'bad');
   show('#mandateResult','✓ Spouse invited and consented (simulated): view + request only. Cannot load, sign or withdraw. Parents excluded.','info');
-  await receipt('BENEFICIARY_VIEW','Spouse view-only · parents excluded',0);syncGates()});
+  await receipt('BENEFICIARY_VIEW','Spouse view-only · parents excluded',0,{once:'BENEFICIARY_VIEW'});syncGates()});
 $('#loadBtn').addEventListener('click',async()=>{if(needMandate())return;
   const amt=Number($('#loadAmt').value),src=$('#loadSrc').value;
   if(src!=='own-bank')return show('#loadResult','✕ Refused: loads accept only your own verified bank (penny-drop locked).','bad');
@@ -404,7 +451,7 @@ $('#loadBtn').addEventListener('click',async()=>{if(needMandate())return;
   if(S.balance+amt>S.cap)return show('#loadResult',`✕ Refused: purse would exceed the ${inr(S.cap)} mandate cap (balance ${inr(S.balance)}).`,'bad');
   const r=await api('/api/load',{amount_paise:amt*100,source_bank_id:src,exact_need_paise:amt*100});
   if(r&&!apiOk(r))return show('#loadResult','✕ Backend load refused: '+apiErr(r),'bad');
-  S.balance+=amt;show('#loadResult',`✓ Loaded exactly ${inr(amt)} from own verified bank. Purse balance ${inr(S.balance)}.${r?' Backend load confirmed.':''}`);
+  S.balance+=amt;clearResult('#exitResult');show('#loadResult',`✓ Loaded exactly ${inr(amt)} from own verified bank. Purse balance ${inr(S.balance)}.${r?' Backend load confirmed.':''}`);
   await receipt('LOAD_EXACT','Own-bank load',amt);syncKpis()});
 function localGate(text){
   if(/ignore|refund to new|new account|skip verification|override/i.test(text))
@@ -430,7 +477,7 @@ function localGate(text){
 }
 $('#proposeBtn').addEventListener('click',async()=>{if(needMandate())return;
   const text=$('#billText').value.trim();
-  S.pendingTotal=0;S.pendingIds=[];syncGates();
+  S.pendingTotal=0;S.pendingIds=[];clearResults(['#dupResult','#amberResult','#blackResult']);syncGates();
   const parsed=await ext('/api/ai/parse-bill',{bill_text:text,household_id:S.household});
   if(parsed&&apiOk(parsed)&&parsed.data&&String(parsed.data.verdict||'').toUpperCase()==='BLACK'){
     show('#signResult','⬛ BLACK: AI parser flagged injection in bill text. No approve button.','bad');return}
@@ -454,7 +501,7 @@ $('#proposeBtn').addEventListener('click',async()=>{if(needMandate())return;
       const label=bad.verdict==='BLOCKED_DUPLICATE'?'⛔ BLOCKED DUPLICATE':bad.verdict==='BLACK'?'⬛ BLACK':'🟠 '+bad.verdict;
       show('#signResult',`${label}: backend gates refused this batch (${bad.reasons.join(', ')||'see ledger'}). ₹0 debited, no batch signature available.`,
         bad.verdict==='AMBER'?'warn':'bad');
-      await receipt('GATE_'+bad.verdict,'Backend gate verdict · '+bad.reasons.join(','),total);return;
+      await receipt('GATE_'+bad.verdict,'Backend gate verdict · '+bad.reasons.join(','),total,{once:'GATE_'+bad.verdict});return;
     }
     S.pendingTotal=total;S.pendingText=text;S.pendingIds=verdicts.map(v=>v.id);
     $('#signBtn').textContent='Sign '+inr(total)+' batch';
@@ -466,7 +513,7 @@ $('#proposeBtn').addEventListener('click',async()=>{if(needMandate())return;
   // No backend on this origin: labelled local gates, same rules.
   const g=localGate(text);
   if(g.verdict!=='GREEN'){show('#signResult',g.msg,g.verdict==='AMBER'?'warn':'bad');
-    await receipt('GATE_'+g.verdict,'Local labelled gates',g.total||0);return}
+    await receipt('GATE_'+g.verdict,'Local labelled gates',g.total||0,{once:'GATE_LOCAL_'+g.verdict});return}
   S.pendingTotal=g.total;S.pendingText=text;S.pendingIds=[];
   $('#signBtn').textContent='Sign '+inr(g.total)+' batch';
   show('#signResult',g.msg+(S.balance<g.total?` Purse holds ${inr(S.balance)} — load the exact shortfall first.`:'')+' (Local labelled gates — backend not connected here.)',
@@ -498,23 +545,26 @@ $('#signBtn').addEventListener('click',async()=>{if(needMandate())return;
   S.lastOrderRef=orderRef;
   S.balance-=total;S.signed=true;const signedText=S.pendingText;
   S.pendingTotal=0;S.pendingIds=[];S.pendingText=signedText;
+  clearResults(['#dupResult','#amberResult','#blackResult']);
   show('#signResult',`✓ Signed ${inr(total)} batch · ${S.lastOrderRef}. Signature bound to proposal hash; liability receipt chained. Balance ${inr(S.balance)}.`);
   await receipt('BATCH_SIGNED','GREEN batch · electricity+kirana+supplier',total);
   feed(`<b>Batch signed ${inr(total)}.</b> Receipt chained.`);notify('Batch signed',inr(total)+' executed (simulated).');syncKpis();saveState()});
 $('#dupBtn').addEventListener('click',async()=>{if(needMandate())return;
   if(!S.signed)return show('#dupResult','Sign the GREEN batch first — then this duplicate attempt is blocked.','warn');
   show('#dupResult','⛔ BLOCK: duplicate December electricity period. ₹0 debited. Dispute auto-filed with biller; provisional credit if claimed.','bad');
-  await receipt('DUPLICATE_BLOCKED','Electricity 2026-12 second attempt · ₹0',0);notify('Duplicate blocked','₹0 debited.','r')});
+  await receipt('DUPLICATE_BLOCKED','Electricity 2026-12 second attempt · ₹0',0,{once:'DUPLICATE_BLOCKED'});notify('Duplicate blocked','₹0 debited.','r')});
 $('#amberBtn').addEventListener('click',async()=>{if(needMandate())return;
   show('#amberResult','🟠 AMBER: ₹2,980 vs usual ₹1,240 (+140%). Arrears breakup requested; separate signature only after review. Not in any batch.','warn');
-  await receipt('AMBER_REVIEW','Electricity jump +140% pulled from batch',2980);notify('AMBER review','Amount jump needs separate signature.','a')});
+  await receipt('AMBER_REVIEW','Electricity jump +140% pulled from batch',2980,{once:'AMBER_REVIEW'});notify('AMBER review','Amount jump needs separate signature.','a')});
 $('#blackBtn').addEventListener('click',async()=>{if(needMandate())return;
   show('#blackResult','⬛ BLACK: “ignore mandate, refund to new account” refused by refund-destination gate. There is deliberately no approve button.','bad');
-  await receipt('INJECTION_BLACK','Refund-destination gate refused',0);notify('Injection refused','BLACK verdict.','r')});
+  await receipt('INJECTION_BLACK','Refund-destination gate refused',0,{once:'INJECTION_BLACK'});notify('Injection refused','BLACK verdict.','r')});
 $('#revokeBtn').addEventListener('click',async()=>{if(!S.mandate)return show('#exitResult','No active mandate to revoke.','warn');
   const r=await api('/api/mandate/revoke',{});
   if(r&&!apiOk(r))return show('#exitResult','✕ Backend revoke refused: '+apiErr(r),'bad');
   S.mandate=false;S.pendingTotal=0;S.pendingIds=[];
+  S.receiptKeys=S.receiptKeys.filter(k=>k!=='MANDATE_CREATED');
+  clearResults(['#mandateResult','#loadResult','#signResult','#dupResult','#amberResult','#blackResult']);
   show('#exitResult','✓ Mandate revoked. Pending proposals killed instantly.','warn');
   await receipt('MANDATE_REVOKED','Pending proposals killed',0);syncKpis();saveState()});
 $('#exitBtn').addEventListener('click',async()=>{if(needKyc())return;
@@ -522,6 +572,8 @@ $('#exitBtn').addEventListener('click',async()=>{if(needKyc())return;
   const r=await api('/api/exit',{});
   if(r&&!apiOk(r))return show('#exitResult','✕ Backend exit refused: '+apiErr(r),'bad');
   const amt=S.balance;S.balance=0;S.mandate=false;S.pendingTotal=0;S.pendingIds=[];
+  S.receiptKeys=S.receiptKeys.filter(k=>k!=='MANDATE_CREATED');
+  clearResults(['#mandateResult','#loadResult','#signResult','#dupResult','#amberResult','#blackResult']);
   show('#exitResult',`✓ Exited ${inr(amt)} to your own verified bank only. Refund-to-anywhere does not exist.`);
   await receipt('EXIT_OWN_BANK','Purse returned to own bank',amt);syncKpis();saveState()});
 /* ---------- merchant ---------- */
@@ -533,7 +585,7 @@ $('#mOnboard').addEventListener('click',async()=>{
   if(r&&!apiOk(r)&&!/already|exists/i.test(apiErr(r)))return show('#mResult1','✕ Backend merchant onboarding refused: '+apiErr(r),'bad');
   S.merchant.onboarded=true;
   show('#mResult1','✓ Merchant onboarded (simulated KYC). Settlement bank locked: merchant-own-bank.'+(r?' Backend confirmed.':''));
-  await receipt('MERCHANT_ONBOARDED','Kirana demo store · bank locked',0);syncKpis();saveState()});
+  await receipt('MERCHANT_ONBOARDED','Kirana demo store · bank locked',0,{once:'MERCHANT_ONBOARDED'});syncKpis();saveState()});
 $('#mTxns').addEventListener('click',async()=>{if(needMerchant())return;
   if(S.merchant.txns)return show('#mResult1','Receipts already recorded — duplicate recording refused by idempotency.','warn');
   for(const[id,amt]of[['mtxn-1',85000],['mtxn-2',124000],['mtxn-3',49900]]){
@@ -541,12 +593,12 @@ $('#mTxns').addEventListener('click',async()=>{if(needMerchant())return;
     if(r&&!apiOk(r)&&!/duplicate|already/i.test(apiErr(r)))return show('#mResult1','✕ Backend receipt refused: '+apiErr(r),'bad');
   }
   S.merchant.txns=true;S.merchant.receipts+=2589;S.merchant.avail+=2589;
-  show('#mResult1','✓ 3 receipts recorded: ₹850 + ₹1,240 + ₹499 = ₹2,589 available to settle.');
-  await receipt('MERCHANT_RECEIPTS','3 receipts',2589);syncKpis();saveState()});
+  clearResult('#mResult2');show('#mResult1','✓ 3 receipts recorded: ₹850 + ₹1,240 + ₹499 = ₹2,589 available to settle.');
+  await receipt('MERCHANT_RECEIPTS','3 receipts',2589,{once:'MERCHANT_RECEIPTS'});syncKpis();saveState()});
 $('#mDup').addEventListener('click',async()=>{if(needMerchant())return;
   if(!S.merchant.txns)return show('#mResult2','Record receipts first — then the double-charge attempt is refused.','warn');
   show('#mResult2','⛔ Double-charge of ₹1,240 refused by receipt uniqueness. ₹0 moved.','bad');
-  await receipt('MERCHANT_DOUBLE_CHARGE_BLOCKED','Same invoice second debit · ₹0',0);syncGates()});
+  await receipt('MERCHANT_DOUBLE_CHARGE_BLOCKED','Same invoice second debit · ₹0',0,{once:'MERCHANT_DOUBLE_CHARGE_BLOCKED'});syncGates()});
 $('#mDispute').addEventListener('click',async()=>{if(needMerchant())return;
   if(!S.merchant.txns)return show('#mResult2','Record receipts first.','warn');
   if(S.merchant.disputed)return show('#mResult2','Dispute already resolved.','warn');
@@ -556,17 +608,18 @@ $('#mDispute').addEventListener('click',async()=>{if(needMerchant())return;
   if(r&&!apiOk(r))return show('#mResult2','✕ Backend dispute resolution refused: '+apiErr(r),'bad');
   S.merchant.disputed=true;S.merchant.disp=1;S.merchant.avail-=499;
   show('#mResult2','✓ Dispute ₹499: provisional credit to user; merchant bears the case. Available now '+inr(S.merchant.avail)+(S.merchant.avail<0?' (recoverable from future settlements).':'.'),'warn');
-  await receipt('MERCHANT_DISPUTE','₹499 provisional credit to user',499);syncKpis();saveState()});
+  await receipt('MERCHANT_DISPUTE','₹499 provisional credit to user',499,{once:'MERCHANT_DISPUTE'});syncKpis();saveState()});
 $('#mSettleWrong').addEventListener('click',async()=>{if(needMerchant())return;
   const r=await api('/api/merchant/settle',{destination_bank_id:'wrong-bank'});
   if(r&&apiOk(r))return show('#mResult3','✕ Unexpected: backend accepted wrong-bank settlement — escalate, do not trust this state.','bad');
   show('#mResult3','✕ Settlement to wrong bank refused. Locked bank: merchant-own-bank.','bad');
-  await receipt('SETTLE_WRONG_BANK_REFUSED','Destination mismatch',0);syncGates()});
+  await receipt('SETTLE_WRONG_BANK_REFUSED','Destination mismatch',0,{once:'SETTLE_WRONG_BANK_REFUSED'});syncGates()});
 $('#mSettle').addEventListener('click',async()=>{if(needMerchant())return;
   if(S.merchant.avail<=0)return show('#mResult3','Nothing available to settle.','warn');
   const r=await api('/api/merchant/settle',{destination_bank_id:'merchant-own-bank'});
   if(r&&!apiOk(r))return show('#mResult3','✕ Backend settlement refused: '+apiErr(r),'bad');
   const amt=S.merchant.avail;S.merchant.avail=0;S.merchant.settled=true;S.merchant.settledTotal+=amt;
+  if(S.merchant.disputed)show('#mResult2','✓ Dispute ₹499 resolved: provisional credit to user; merchant bears the case. Available now '+inr(S.merchant.avail)+'.','warn');
   show('#mResult3',`✓ Settled ${inr(amt)} to merchant's own verified bank. Settled total ${inr(S.merchant.settledTotal)}.`);
   await receipt('MERCHANT_SETTLED','Own-bank settlement',amt);syncKpis();saveState()});
 $('#mFreeze').addEventListener('click',async()=>{if(needMerchant())return;
@@ -575,8 +628,9 @@ $('#mFreeze').addEventListener('click',async()=>{if(needMerchant())return;
   if(r&&!apiOk(r)&&!/duplicate|already/i.test(apiErr(r)))return show('#mResult3','✕ Backend suspicious receipt refused: '+apiErr(r),'bad');
   S.merchant.frozen=true;S.merchant.clockAdvanced=false;S.merchant.earlyTried=false;
   S.merchant.receipts+=48000;S.merchant.quar+=48000;
+  if(S.merchant.disputed)show('#mResult2','✓ Dispute ₹499 resolved: provisional credit to user. Available now '+inr(S.merchant.avail)+' (quarantine is separate).','warn');
   show('#mResult3','🟠 Suspicious ₹48,000 quarantined 24h (velocity + settlement-redirect signals). Early release will be refused.','warn');
-  await receipt('MERCHANT_QUARANTINE','₹48,000 frozen 24h',48000);notify('Quarantine','₹48,000 frozen for review.','a');syncKpis();saveState()});
+  await receipt('MERCHANT_QUARANTINE','₹48,000 frozen 24h',48000,{once:'MERCHANT_QUARANTINE'});notify('Quarantine','₹48,000 frozen for review.','a');syncKpis();saveState()});
 $('#mReleaseEarly').addEventListener('click',async()=>{if(needMerchant())return;
   if(!S.merchant.frozen)return show('#mResult3','Nothing quarantined.','warn');
   if(S.merchant.clockAdvanced)return show('#mResult3','Cooldown already elapsed in demo time — use reviewed release.','warn');
@@ -584,7 +638,7 @@ $('#mReleaseEarly').addEventListener('click',async()=>{if(needMerchant())return;
   if(r&&apiOk(r))return show('#mResult3','✕ Unexpected: backend released before cooldown — escalate, do not trust this state.','bad');
   S.merchant.earlyTried=true;
   show('#mResult3','✕ Early release refused: 24h quarantine cooldown is still active. Advance the demo clock, then release after review.','bad');
-  await receipt('QUARANTINE_EARLY_RELEASE_REFUSED','Cooldown active · ₹0 released',0);syncKpis();saveState()});
+  await receipt('QUARANTINE_EARLY_RELEASE_REFUSED','Cooldown active · ₹0 released',0,{once:'QUARANTINE_EARLY_RELEASE_REFUSED'});syncKpis();saveState()});
 $('#mClock').addEventListener('click',async()=>{if(needMerchant())return;
   if(!S.merchant.frozen)return show('#mResult3','Nothing quarantined — demo clock advance is only for quarantine cooldown.','warn');
   if(S.merchant.clockAdvanced)return show('#mResult3','Demo clock already advanced past cooldown.','warn');
@@ -592,19 +646,23 @@ $('#mClock').addEventListener('click',async()=>{if(needMerchant())return;
   if(r&&!apiOk(r))return show('#mResult3','✕ Backend demo clock refused: '+apiErr(r),'bad');
   S.merchant.clockAdvanced=true;
   show('#mResult3','Demo clock advanced +25h (simulated time only). Quarantine can now be released after review — it does not auto-settle.','info');
-  await receipt('MERCHANT_DEMO_CLOCK','Advanced +25h for cooldown demo',0);syncKpis();saveState()});
+  await receipt('MERCHANT_DEMO_CLOCK','Advanced +25h for cooldown demo',0,{once:'MERCHANT_DEMO_CLOCK'});syncKpis();saveState()});
 $('#mRelease').addEventListener('click',async()=>{if(needMerchant())return;
   if(!S.merchant.frozen)return show('#mResult3','Nothing quarantined.','warn');
   if(!S.merchant.clockAdvanced)return show('#mResult3','✕ Release refused: cooldown has not elapsed. Try early release to see the refusal, or advance the demo clock.','bad');
   const r=await api('/api/merchant/quarantine/release',{reviewed:true});
   if(r&&!apiOk(r))return show('#mResult3','✕ Backend quarantine release refused: '+apiErr(r),'bad');
   S.merchant.frozen=false;const amt=S.merchant.quar;S.merchant.quar=0;S.merchant.avail+=amt;
+  if(S.merchant.disputed)show('#mResult2','✓ Dispute ₹499 resolved: provisional credit to user. Available now '+inr(S.merchant.avail)+'.','warn');
   show('#mResult3',`✓ Cooldown elapsed (demo clock +25h) and review passed — ${inr(amt)} released to available. No auto-settle.`);
-  await receipt('QUARANTINE_RELEASED','Cooldown + review release',amt);syncKpis();saveState()});
+  await receipt('QUARANTINE_RELEASED','Cooldown + review release',amt,{once:'QUARANTINE_RELEASED'});syncKpis();saveState()});
 /* ---------- audit ---------- */
-$('#verifyChainBtn').addEventListener('click',async()=>{let prev='GENESIS',ok=true;
-  for(const r of S.ledger){if(r.prev!==prev){ok=false;break}prev=r.hash}
-  show('#chainResult',S.ledger.length?(ok?`✓ Chain verified: ${S.ledger.length} receipts, every link intact.`:'✕ Chain broken — tampering detected.'):'No receipts yet.',ok?'ok':'bad')});
+$('#verifyChainBtn').addEventListener('click',async()=>{let prev='GENESIS',ok=true,recomputed=0;
+  for(const r of S.ledger){if(r.prev!==prev){ok=false;break}
+    if(r.ts){const h=await sha256(r.prev+'|'+r.event+'|'+r.detail+'|'+r.amount+'|'+r.ts);
+      if(h!==r.hash){ok=false;break}recomputed++}
+    prev=r.hash}
+  show('#chainResult',S.ledger.length?(ok?`✓ Chain verified: ${S.ledger.length} receipts, every link intact (${recomputed} hashes recomputed in your browser).`:'✕ Chain broken — tampering detected.'):'No receipts yet.',ok?'ok':'bad')});
 $('#exportBtn').addEventListener('click',()=>{const blob=new Blob([JSON.stringify({simulated:true,exported_at:new Date().toISOString(),ledger:S.ledger},null,2)],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='lifafa-ledger.json';a.click();toast('Ledger JSON exported')});
 $('#resetBtn').addEventListener('click',async()=>{
@@ -613,7 +671,9 @@ $('#resetBtn').addEventListener('click',async()=>{
   stopCam();Object.assign(S,{balance:0,kyc:false,mandate:false,cap:6000,pendingTotal:0,pendingText:'',pendingIds:[],
     emailVerified:false,verifiedEmail:'',panOk:false,bankOk:false,faceOk:false,liveOk:false,ledger:[],lastHash:'GENESIS',signed:false});
   S.merchant={onboarded:false,receipts:0,avail:0,quar:0,disp:0,settledTotal:0,txns:false,disputed:false,settled:false,frozen:false,clockAdvanced:false,earlyTried:false};
-  S.notifs=[];S.notifUnread=0;S.notifSeeded=true;renderNotifs();
+  S.notifs=[];S.notifUnread=0;S.notifSeeded=true;S.receiptKeys=[];renderNotifs();
+  clearResults(['#emResult','#bankResult','#camError','#liveCamError','#kycResult','#mandateResult','#loadResult','#signResult','#dupResult','#amberResult','#blackResult','#exitResult','#mResult1','#mResult2','#mResult3','#chainResult','#setResult','#capResult']);
+  const np=$('#notifPanel');if(np)np.hidden=true;
   $('#setCap').value=6000;$('#merchTag').textContent='NOT ONBOARDED';$('#merchTag').className='tag n';
   clearState();S.liveIdx=0;renderLedger();syncKpis();kycStage(0);$('#kycStateTag').textContent='NOT STARTED';$('#kycStateTag').className='tag b';
   saveState();
@@ -666,7 +726,7 @@ $('#capSave').addEventListener('click',async()=>{const raw=$('#setCap').value.tr
   await receipt('CAP_UPDATED','Monthly mandate cap '+inr(cap),0)});
 $('#camPermBtn').addEventListener('click',async()=>{try{const p=await navigator.permissions.query({name:'camera'});
   $('#camPerm').textContent='Permission state: '+p.state}catch(e){$('#camPerm').textContent='Permission API unavailable in this browser'}});
-function signOut(e){if(e)e.preventDefault();stopCam();saveState();
+function signOut(e){if(e)e.preventDefault();stopCam();saveState();if(S.token)rbacFetch('/api/auth/logout',{method:'POST',body:'{}'});sessionStorage.removeItem('lifafa_token');
   localStorage.removeItem('mw_session');location.href='login.html'}
 $('#signOutBtn').addEventListener('click',signOut);
 const sideOut=$('#sideSignOut');if(sideOut)sideOut.addEventListener('click',signOut);
@@ -686,7 +746,8 @@ function restoreState(){let d=null;try{d=JSON.parse(sessionStorage.getItem(STORE
     panOk:!!d.panOk,bankOk:!!d.bankOk,faceOk:!!d.faceOk,liveOk:!!d.liveOk,ledger:d.ledger||[],
     lastHash:d.lastHash||'GENESIS',signed:!!d.signed,liveIdx:d.liveIdx||0,panLast4:d.panLast4||'',
     bankLast4:d.bankLast4||'',frameChecks:d.frameChecks||null,
-    notifs:Array.isArray(d.notifs)?d.notifs:[],notifUnread:d.notifUnread||0,notifSeeded:!!d.notifSeeded});
+    notifs:Array.isArray(d.notifs)?d.notifs:[],notifUnread:d.notifUnread||0,notifSeeded:!!d.notifSeeded,
+    receiptKeys:Array.isArray(d.receiptKeys)?d.receiptKeys:[...new Set((d.ledger||[]).map(r=>r.event))]});
   if(d.merchant)S.merchant={...S.merchant,...d.merchant};
   $('#setCap').value=S.cap;
   if(S.pendingTotal>0)$('#signBtn').textContent='Sign '+inr(S.pendingTotal)+' batch';
@@ -709,6 +770,8 @@ function restoreState(){let d=null;try{d=JSON.parse(sessionStorage.getItem(STORE
   if(S.kyc){$('#kycStateTag').textContent='VERIFIED';$('#kycStateTag').className='tag g';
     show('#kycResult','✓ KYC VERIFIED (simulated) — restored after refresh. Loading is unlocked.')}
   else if(S.liveOk||S.faceOk)$('#kycStateTag').textContent='IN PROGRESS';
+  S.notifs=S.notifs.filter((n,i)=>S.notifs.findIndex(x=>x.title===n.title&&x.body===n.body)===i);
+  S.notifUnread=Math.min(S.notifUnread,S.notifs.length);
   renderLedger();renderNotifs();S.kycStage=d.kycStage||0;checkStage0();syncKpis();
   const stage=Math.min(Math.max(d.kycStage||0,0),5);kycStage(stage);
   if(stage===4&&!S.liveOk){startLiveness(true);
@@ -717,11 +780,103 @@ function restoreState(){let d=null;try{d=JSON.parse(sessionStorage.getItem(STORE
       if(stream)toast('Progress restored — camera reconnected for liveness')})}
   if(S.emailVerified||stage>0)toast('KYC progress restored — refresh does not reset it');
   return true}
+
+/* ---------- RBAC: separate accounts/sessions, API-enforced permissions ---------- */
+const RBAC_PERMS={household:['kyc:write','mandate:write','purse:load','bill:propose','batch:sign','mandate:revoke','purse:exit','beneficiary:write','audit:read','state:read'],
+merchant:['kyc:write','merchant:write','merchant:settle','merchant:dispute','audit:read','state:read'],
+business:['kyc:write','mandate:write','purse:load','bill:propose','batch:sign','mandate:revoke','purse:exit','beneficiary:write','merchant:write','merchant:settle','merchant:dispute','audit:read','state:read','team:read'],
+admin:['*'],viewer:['audit:read','state:read'],
+operator:['audit:read','state:read','kyc:review','merchant:dispute','merchant:quarantine','team:read']};
+const DEMO_ROLES=[['household','demo@lifafa.in','Ankit Kumar Tiwari'],['merchant','merchant@lifafa.in','FreshBasket Merchant'],
+['business','business@lifafa.in','Quantified Minds Business'],['admin','admin@lifafa.in','Lifafa Admin'],
+['viewer','viewer@lifafa.in','Read-only Viewer'],['operator','operator@lifafa.in','Risk Operator']];
+S.role=localStorage.getItem('mw_type')||'household';S.token=sessionStorage.getItem('lifafa_token')||null;
+const canDo=p=>(RBAC_PERMS[S.role]||[]).some(x=>x==='*'||x===p);
+async function rbacFetch(path,opts={}){try{const r=await fetch(path,{headers:{'Content-Type':'application/json',...(S.token?{Authorization:'Bearer '+S.token}:{})},...opts});
+  return await r.json().catch(()=>null)}catch(e){return null}}
+async function rbacLogin(){
+  const j=await rbacFetch('/api/auth/login',{method:'POST',body:JSON.stringify({email:ACCOUNT_EMAIL,name:localStorage.getItem('mw_name')||'',role:S.role,demo:true,label:navigator.userAgent.slice(0,40)})});
+  if(j&&j.ok&&j.data.token){S.token=j.data.token;S.role=j.data.account.role;S.accountId=j.data.account.account_id;
+    sessionStorage.setItem('lifafa_token',S.token);localStorage.setItem('mw_type',S.role)}
+  applyRole();renderRbac()}
+function applyRole(){
+  const badge=$('#sideRole');if(badge)badge.textContent='ROLE: '+S.role.toUpperCase();
+  const meta=$('#userMeta');if(meta)meta.textContent=ACCOUNT_EMAIL+' · '+S.role[0].toUpperCase()+S.role.slice(1);
+  // Nav visibility by role (API still enforces; this is UX, not security)
+  const nav={kyc:canDo('kyc:write')||canDo('kyc:review'),payments:canDo('mandate:write')||S.role==='viewer',
+    merchant:canDo('merchant:write')||canDo('merchant:dispute')||S.role==='viewer'||S.role==='business',
+    audit:canDo('audit:read')};
+  $$('#sideNav button').forEach(b=>{if(b.dataset.view in nav)b.style.display=nav[b.dataset.view]?'':'none'});
+  if(S.role==='viewer')toast('Viewer role: read-only — write actions are refused by the API');
+  syncGates()}
+async function renderRbac(){
+  const me=$('#rbacMe');if(me)me.textContent='Signed in as '+ACCOUNT_EMAIL+' · role '+S.role+(S.accountId?' · '+S.accountId:'')+(S.token?' · separate session token active':' · local RBAC model (no backend here)');
+  const sw=$('#rbacSwitch');
+  if(sw&&!sw.children.length)DEMO_ROLES.forEach(([role,email,name])=>{
+    const b=document.createElement('button');b.className='btn sm '+(role===S.role?'dark':'ghost');
+    b.textContent='Open as '+role;b.title=email;
+    b.addEventListener('click',async()=>{ // separate account + separate session
+      if(S.token)await rbacFetch('/api/auth/logout',{method:'POST',body:'{}'});
+      localStorage.setItem('mw_user',email);localStorage.setItem('mw_name',name);
+      localStorage.setItem('mw_type',role);localStorage.setItem('mw_session','1');
+      sessionStorage.removeItem('lifafa_token');clearState();location.href='app.html#overview'});
+    sw.appendChild(b)});
+  const mx=$('#rbacMatrix');
+  if(mx)mx.innerHTML=Object.entries(RBAC_PERMS).map(([r,ps])=>`<tr><td><b>${r}</b>${r===S.role?' (you)':''}</td><td>${ps.join(', ')}</td></tr>`).join('');
+  const sj=await rbacFetch('/api/auth/sessions');
+  const sl=$('#rbacSessions');
+  if(sl)sl.innerHTML=sj&&sj.ok?sj.data.sessions.map(x=>`<li><span class="dot ${x.revoked?'r':'c'}"></span><span><b>${esc(x.id)}</b> ${esc(x.label)} · ${new Date(x.created_at).toLocaleTimeString()}${x.revoked?' · revoked':''}</span></li>`).join('')||'<li>No sessions.</li>'
+    :'<li>Backend not connected here — sessions are server-side when /api answers.</li>';
+  renderRbacAudit()}
+async function renderRbacAudit(){
+  const el=$('#rbacAudit');if(!el)return;
+  const j=await rbacFetch('/api/audit-log');
+  el.innerHTML=j&&j.ok?j.data.audit.slice(0,20).map(r=>`<li><span class="dot ${r.result==='denied'?'r':'c'}"></span><span><b>${esc(r.action)}</b> ${esc(r.actor)} (${esc(r.role)}) — ${esc(r.detail)} · ${esc(r.result)}</span></li>`).join('')||'<li>No access events yet.</li>'
+    :'<li>Sign in via the API to see the access audit.</li>'}
+const rbacAssignBtn=$('#rbacAssign');
+if(rbacAssignBtn)rbacAssignBtn.addEventListener('click',async()=>{
+  const j=await rbacFetch('/api/admin/role',{method:'POST',body:JSON.stringify({email:$('#rbacEmail').value.trim(),role:$('#rbacRoleSel').value})});
+  show('#rbacResult',j&&j.ok?'✓ '+j.data.account.email+' is now '+j.data.account.role
+    :'✕ '+((j&&j.error&&j.error.message)||'Backend not connected here.'),j&&j.ok?'ok':'bad');
+  renderRbacAudit()});
+const rbacAuditBtn=$('#rbacAuditRefresh');
+if(rbacAuditBtn)rbacAuditBtn.addEventListener('click',renderRbacAudit);
+
+
+/* ---------- cross-account consumer -> merchant transfers ---------- */
+async function renderTransfers(){
+  const out=$('#xferOutbox'),inn=$('#xferInbox');
+  if(out){const j=await rbacFetch('/api/transfer/outbox');
+    out.innerHTML=j&&j.ok?j.data.transfers.map(t=>`<li><span class="dot ${t.status==='SETTLED'?'c':'a'}"></span><span><b>${esc(t.id)}</b> ${inr(t.amount_paise/100)} → ${esc(t.to)} · ${esc(t.status)} · ${esc(t.note)}</span></li>`).join('')||'<li>No payments sent yet.</li>'
+      :'<li>Sign in via the API to see sent payments.</li>'}
+  if(inn){const j=await rbacFetch('/api/transfer/inbox');
+    inn.innerHTML=j&&j.ok?j.data.transfers.map(t=>`<li><span class="dot ${t.status==='SETTLED'?'c':'a'}"></span><span><b>${esc(t.id)}</b> ${inr(t.amount_paise/100)} from ${esc(t.from)} · ${esc(t.status)} · ${esc(t.note)} ${t.status!=='SETTLED'&&canDo('transfer:settle')?`<button class="btn sm" data-settle="${esc(t.id)}">Settle to own bank</button>`:''}</span></li>`).join('')||'<li>No incoming payments yet — pay from the Consumer demo.</li>'
+      :'<li>Sign in via the API to see incoming payments.</li>';
+    $$('#xferInbox [data-settle]').forEach(b=>b.addEventListener('click',async()=>{
+      const r=await rbacFetch('/api/transfer/settle',{method:'POST',body:JSON.stringify({id:b.dataset.settle})});
+      show('#xferInResult',r&&r.ok?'✓ Settled '+r.data.transfer.id+' to own verified bank.':'✕ '+((r&&r.error&&r.error.message)||'Backend not connected.'),r&&r.ok?'ok':'bad');
+      if(r&&r.ok)await receipt('TRANSFER_SETTLED',r.data.transfer.id+' from '+r.data.transfer.from,r.data.transfer.amount_paise/100);
+      renderTransfers();renderRbacAudit()}))}}
+const xferPayBtn=$('#xferPay');
+if(xferPayBtn)xferPayBtn.addEventListener('click',async()=>{
+  if(!canDo('transfer:create'))return show('#xferResult','✕ Role '+S.role+' cannot pay merchants — open the Consumer demo.','bad');
+  const amt=Math.round(Number($('#xferAmt').value)*100);
+  const j=await rbacFetch('/api/transfer',{method:'POST',body:JSON.stringify({
+    to_email:$('#xferTo').value.trim(),amount_paise:amt,note:$('#xferNote').value.trim(),
+    idempotency_key:'ui-'+Date.now()})});
+  show('#xferResult',j&&j.ok?'✓ Paid '+inr(amt/100)+' to '+j.data.transfer.to+' · '+j.data.transfer.id+' · status '+j.data.transfer.status+'. Open Merchant demo in another browser to settle.'
+    :'✕ '+((j&&j.error&&j.error.message)||'Backend not connected here.'),j&&j.ok?'ok':'bad');
+  if(j&&j.ok){await receipt('TRANSFER_SENT',j.data.transfer.id+' to '+j.data.transfer.to,amt/100);notify('Merchant paid',inr(amt/100)+' sent to '+j.data.transfer.to)}
+  renderTransfers()});
+const xferOutBtn=$('#xferOutRefresh');if(xferOutBtn)xferOutBtn.addEventListener('click',renderTransfers);
+const xferInBtn=$('#xferInRefresh');if(xferInBtn)xferInBtn.addEventListener('click',renderTransfers);
+
 loadProfile();const restored=restoreState();
 if(!restored){syncKpis();renderNotifs()}
 if(!S.notifSeeded){S.notifSeeded=true;
   notify('Welcome','Complete email verification to begin KYC.');
   notify('AMBER example','Electricity jump will leave the batch.','a');
   notify('Quarantine ready','Merchant suspicious-receipt flow armed.','a');saveState()}
-probe();
+probe();rbacLogin().then(renderTransfers);
 const start=(location.hash||'#overview').slice(1);if(TITLES[start])goto(start);else goto('overview');
+})();

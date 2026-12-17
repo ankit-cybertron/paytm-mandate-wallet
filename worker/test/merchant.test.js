@@ -3,17 +3,21 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker, { __resetMemoryForTests } from '../src/index.js';
 
-let seq = 0;
+let seq = 0, TOKEN = null;
+async function auth() { if (!TOKEN) { const lr = await worker.fetch(new Request('http://demo.test/api/auth/login', {
+  method: 'POST', headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ email: 'business@lifafa.in', demo: true }) }), {});
+  TOKEN = (await lr.json()).data.token; } return TOKEN; }
 async function post(path, body, { key } = {}) {
   const res = await worker.fetch(new Request(`http://demo.test${path}`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'idempotency-key': key ?? `mkey-${++seq}` },
+    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + await auth(), 'idempotency-key': key ?? `mkey-${++seq}` },
     body: JSON.stringify({ household_id: 'household-merchant-test', ...body }),
   }), {});
   return { status: res.status, body: await res.json() };
 }
 async function get(path) {
-  const res = await worker.fetch(new Request(`http://demo.test${path}`), {});
+  const res = await worker.fetch(new Request(`http://demo.test${path}`, { headers: { authorization: 'Bearer ' + await auth() } }), {});
   return { status: res.status, body: await res.json() };
 }
 
@@ -97,7 +101,7 @@ test('merchant API: onboard → receipts → duplicate → dispute → settle ow
 
 test('merchant mutating routes require Idempotency-Key', async () => {
   const res = await worker.fetch(new Request('http://demo.test/api/merchant/settle', {
-    method: 'POST', headers: { 'content-type': 'application/json' },
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + await auth() },
     body: JSON.stringify({ household_id: 'household-merchant-test', destination_bank_id: 'merchant-own-bank' }),
   }), {});
   const body = await res.json();

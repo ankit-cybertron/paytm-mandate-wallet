@@ -4,13 +4,24 @@ import worker from '../worker/src/index.js';
 let pass=0, fail=0;
 const check=(name,cond,extra='')=>{cond?pass++:fail++;console.log(`${cond?'PASS':'FAIL'} ${name} ${extra}`)};
 let n=0;
-async function call(method,path,body,headers={}){
+let call=async function(method,path,body,headers={}){
   const r=await worker.fetch(new Request('http://local'+path,{method,
     headers:{'content-type':'application/json','idempotency-key':'t-'+(++n),...headers},
     body:body?JSON.stringify(body):undefined}),{});
   return {status:r.status, json:await r.json().catch(()=>null)};
-}
+};
 const H='household-e2e-1';
+// RBAC: log in as business (household+merchant permissions), attach session token.
+const loginRes=await call('POST','/api/auth/login',{email:'business@lifafa.in',demo:true});
+const TOKEN=loginRes.json?.data?.token;
+const _call=call;
+call=async(method,path,body,headers={})=>_call(method,path,body,{...(TOKEN?{authorization:'Bearer '+TOKEN}:{}),...headers});
+check('rbac login business session', !!TOKEN && loginRes.json.data.account.role==='business');
+const viewerLogin=await _call('POST','/api/auth/login',{email:'viewer@lifafa.in',demo:true});
+const denied=await _call('POST','/api/load',{household_id:H,amount_paise:100},{authorization:'Bearer '+viewerLogin.json.data.token});
+check('rbac viewer load denied 403', denied.status===403);
+const anon=await _call('GET','/api/state?household_id='+H);
+check('rbac anonymous state denied 401', anon.status===401);
 // status
 let r=await call('GET','/api/integrations/status');
 check('integrations status 8 simulated', r.json?.data?.integrations?.length===8 && r.json.data.integrations.every(i=>i.mode==='simulated'));

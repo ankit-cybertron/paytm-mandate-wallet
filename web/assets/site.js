@@ -42,6 +42,14 @@ const demoBtn=document.getElementById('demoLogin');
 if(demoBtn)demoBtn.addEventListener('click',()=>{
   setIdentity({name:'Ankit Kumar Tiwari',email:'demo@lifafa.in',type:'household'});
   location.href='app.html'});
+const consumerBtn=document.getElementById('consumerDemo');
+if(consumerBtn)consumerBtn.addEventListener('click',()=>{
+  setIdentity({name:'Ankit Kumar Tiwari',email:'demo@lifafa.in',type:'household'});
+  location.href='app.html#payments'});
+const merchantBtn=document.getElementById('merchantDemo');
+if(merchantBtn)merchantBtn.addEventListener('click',()=>{
+  setIdentity({name:'FreshBasket Merchant',email:'merchant@lifafa.in',type:'merchant'});
+  location.href='app.html#merchant'});
 $$('.seg button').forEach(b=>b.addEventListener('click',()=>{$$('.seg button').forEach(x=>x.classList.toggle('on',x===b));const t=document.getElementById('acctType');if(t)t.value=b.dataset.type}));
 wireForm('signupForm',f=>{const el=n=>f.elements.namedItem(n);const name=el('name').value.trim().replace(/\s+/g,' '),em=el('email').value.trim().toLowerCase();
   const mobile=(el('mobile').value||'').replace(/[\s()-]/g,'');

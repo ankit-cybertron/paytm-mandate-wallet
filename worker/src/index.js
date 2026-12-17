@@ -7,6 +7,7 @@
 import * as C from '../../core/index.js';
 import { parseBillText } from './billParser.js';
 import { isIntegrationRoute, handleIntegrationRequest } from './integrations/index.js';
+import { isRbacRoute, rbacOp, authorizeCore, seedRegistry, memoryRegistryForTests } from './rbac.js';
 
 export const DEFAULT_JUDGE_PASSCODE = '2839'; // demo only; override JUDGE_RESET_PASSCODE secret
 const json = (status, payload) => new Response(JSON.stringify(payload), {
@@ -16,7 +17,7 @@ const json = (status, payload) => new Response(JSON.stringify(payload), {
     'cache-control': 'no-store',
     'x-content-type-options': 'nosniff',
     'access-control-allow-origin': '*',
-    'access-control-allow-headers': 'content-type, idempotency-key, x-actor-id',
+    'access-control-allow-headers': 'content-type, idempotency-key, x-actor-id, authorization',
     'access-control-allow-methods': 'GET, POST, OPTIONS',
   },
 });
@@ -146,6 +147,14 @@ export class HouseholdDO {
   }
   async fetch(request) {
     const envReq = await request.json();
+    if (envReq.rbac) { // registry instance: accounts, sessions, RBAC audit
+      const reg = (await this.ctx.storage.get('rbac')) ?? seedRegistry();
+      const out = envReq.rbac === 'authorize'
+        ? await authorizeCore(reg, envReq)
+        : await rbacOp(reg, envReq);
+      await this.ctx.storage.put('rbac', reg);
+      return json(out.status ?? 200, out.body ?? out);
+    }
     const holder = await this.load(envReq.household_id);
     const res = processApi(holder, { ...envReq, env: this.env });
     await this.ctx.storage.put('household', holder.state);
@@ -206,6 +215,28 @@ export default {
       }
     }
     const query = Object.fromEntries(url.searchParams);
+    const authToken = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '') || null;
+    const rbacCall = async (payload) => {
+      if (env.HOUSEHOLD) {
+        const stub = env.HOUSEHOLD.get(env.HOUSEHOLD.idFromName('__rbac__'));
+        const r = await stub.fetch(new Request('https://rbac-do/internal', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ rbac: payload.rbac, method: request.method, path: url.pathname, body, authToken, now: Date.now() }),
+        }));
+        return r;
+      }
+      const reg = memoryRegistryForTests();
+      const out = payload.rbac === 'authorize'
+        ? await authorizeCore(reg, { method: request.method, path: url.pathname, authToken })
+        : await rbacOp(reg, { method: request.method, path: url.pathname, body, authToken });
+      return json(out.status ?? 200, out.body ?? out);
+    };
+    if (isRbacRoute(url.pathname)) return rbacCall({ rbac: 'op' });
+    if (url.pathname !== '/api/health' && url.pathname !== '/api/judge/reset') {
+      const authRes = await rbacCall({ rbac: 'authorize' });
+      const authJson = await authRes.clone().json().catch(() => null);
+      if (authJson && authJson.error) return json(authJson.error.status, authJson.error.body);
+    }
     const householdId = body.household_id ?? query.household_id ?? 'household-demo-1';
     const envelope = {
       method: request.method, path: url.pathname, query, body, household_id: householdId,
