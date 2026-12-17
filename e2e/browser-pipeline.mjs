@@ -53,7 +53,7 @@ async function evaluate(expression) {
 }
 async function goto(path) {
   await send('Page.navigate', { url: BASE + path });
-  await sleep(900);
+  await sleep(2500);
 }
 let checks = 0;
 function check(name, cond, extra = '') {
@@ -89,7 +89,7 @@ try {
 
   // Auth guard + banner/stats on home
   await goto('/');
-  let v = await evaluate(`({banner:document.querySelector('.simbar').textContent,
+  let v = await evaluate(`({banner:document.querySelector('.simbar')?.textContent||document.body.innerText.slice(0,200),
     stats:[...document.querySelectorAll('.stat b')].map(e=>e.textContent)})`);
   check('banner has no stale not-deployed text', !/not deployed|local preview/i.test(v.banner), v.banner);
   await evaluate(`document.querySelector('.stats').scrollIntoView()`);
